@@ -659,14 +659,14 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
           `performance-smoke: ${JSON.stringify(performanceResult)}`,
         );
       }
-      if (process.env.EARCOPY_SMOKE_HANG_RENDERER === "1") {
       if (process.env.EARCOPY_SMOKE_TRANSCRIPTION_AUDIO_PATH) {
         await verifySmokeTranscription(window);
       }
       if (app.isPackaged && window.webContents.isDevToolsOpened()) {
         throw new Error("配布版で開発者ツールが開きました");
       }
-      console.log("electron-smoke-stage: renderer-shutdown");
+      if (process.env.EARCOPY_SMOKE_HANG_RENDERER === "1") {
+        console.log("electron-smoke-stage: renderer-shutdown");
         await window.webContents.executeJavaScript(`
           setTimeout(() => {
             const deadline = performance.now() + 30_000;
