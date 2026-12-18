@@ -70,12 +70,22 @@ def test_credential_material_is_rejected_and_redacted(value):
 
 def test_private_files_and_origin_metadata_are_rejected(tmp_path):
     path = tmp_path / "fixture.zip"
+    private_files = (
+        "application/UserData/preferences.json",
+        "application/recording.MP4",
+        "application/rehearsal.wav",
+    )
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("application/UserData/preferences.json", "{}")
+        for filename in private_files:
+            archive.writestr(filename, b"")
         archive.writestr("application/package.dist-info/direct_url.json", "{}")
     inspector = Inspector()
     inspector.archive(path, "windows")
-    assert {item["category"] for item in inspector.report()["findings"]} == {"private-file", "installation-origin-metadata"}
+    findings = inspector.report()["findings"]
+    assert {item["category"] for item in findings} == {"private-file", "installation-origin-metadata"}
+    assert {item["itemId"] for item in findings if item["category"] == "private-file"} == {
+        hashlib.sha256(filename.encode()).hexdigest() for filename in private_files
+    }
 
 
 def test_zip_metadata_directory_allows_only_runtime_version_file(tmp_path):

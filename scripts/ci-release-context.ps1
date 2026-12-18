@@ -14,14 +14,13 @@ function Get-CiReleaseContext {
     if (-not $workspace.Equals($ciReleaseRepositoryRoot.TrimEnd("\", "/"), [StringComparison]::OrdinalIgnoreCase)) {
         throw "CI release workspace does not match the checkout."
     }
-    $catalog = Get-Content -LiteralPath (Join-Path $ciReleaseRepositoryRoot "src\earcopy_service\model-downloads.json") -Raw -Encoding utf8 | ConvertFrom-Json
     $package = Get-Content -LiteralPath (Join-Path $ciReleaseRepositoryRoot "app\package.json") -Raw -Encoding utf8 | ConvertFrom-Json
     $tag = "v$($package.version)"
     if ((-not [string]::IsNullOrWhiteSpace($RequestedTag)) -and $RequestedTag.Trim() -ne $tag) {
         throw "Release tag must match the package version."
     }
     $commit = (& git -C $ciReleaseRepositoryRoot rev-parse HEAD).Trim()
-    if ($LASTEXITCODE -ne 0 -or $commit -notmatch "^[0-9a-f]{40}$" -or $commit -ne $env:GITHUB_SHA -or $env:GITHUB_RUN_ID -notmatch "^\d+$" -or $env:GITHUB_RUN_ATTEMPT -notmatch "^\d+$" -or $env:GITHUB_REPOSITORY -ne $catalog.repository -or $tag -ne $catalog.releaseTag) {
+    if ($LASTEXITCODE -ne 0 -or $commit -notmatch "^[0-9a-f]{40}$" -or $commit -ne $env:GITHUB_SHA -or $env:GITHUB_RUN_ID -notmatch "^\d+$" -or $env:GITHUB_RUN_ATTEMPT -notmatch "^\d+$" -or $env:GITHUB_REPOSITORY -ne "tori128/sheetMusicHelper") {
         throw "CI release source identity does not match the package."
     }
     return [pscustomobject]@{

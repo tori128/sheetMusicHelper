@@ -54,6 +54,7 @@ class TranscriptionResultCache:
         instruments: list[str] | None,
         prelude_forcing: bool,
         batch_size: int,
+        engine_identity: str | None = None,
     ) -> str | None:
         try:
             audio_path = audio_path.resolve(strict=True)
@@ -82,7 +83,6 @@ class TranscriptionResultCache:
         inputs = {
             "formatVersion": TRANSCRIPTION_CACHE_FORMAT_VERSION,
             "decoderVersion": TRANSCRIPTION_DECODER_VERSION,
-            "muscriptorVersion": self._package_version(),
             "audioSha256": audio_sha256,
             "modelPath": str(model_path),
             "modelSize": model_stat.st_size,
@@ -93,6 +93,10 @@ class TranscriptionResultCache:
             "preludeForcing": prelude_forcing,
             "batchSize": batch_size,
         }
+        if engine_identity is None:
+            inputs["muscriptorVersion"] = self._package_version()
+        else:
+            inputs["engineIdentity"] = engine_identity
         return hashlib.sha256(
             json.dumps(
                 inputs,

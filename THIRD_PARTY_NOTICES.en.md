@@ -16,43 +16,25 @@ package. When it is absent, the application displays the distribution page's
 `Unknown` license status and downloads it from Hugging Face only after the
 user acknowledges that warning. `Unknown` does not constitute a license grant.
 
-## MuScriptor
+## Dettato
 
-### Code
+- Components: Dettato 2.0.1 and four pretrained models.
+- Copyright 2026 KobiMusic. Code and model weights are Apache-2.0.
+- Source code: <https://github.com/kobimusic/dettato/tree/v2.0.1>
+- Published models: <https://huggingface.co/collections/kobimusic/dettato>
+- Included notices: `resources/licenses/Dettato/LICENSE`, `NOTICE`, and `MODEL_SOURCES.txt`.
 
-- Component: MuScriptor 0.4.0 Python package and official Web UI
-- Use in EarCopy Assist: model loading and note-event generation
-- Initial implementation reference: note-event display, piano roll, and
-  synchronized source/SoundFont playback design
-- Copyright: Copyright (c) 2026 Kyutai x Mirelo
-- Source: <https://github.com/muscriptor/muscriptor>
-- License: MIT
-- Bundled license text: `app/resources/licenses/MuScriptor/LICENSE`
+The Windows package includes eight unmodified model and configuration files under `resources/models/dettato/`. The build and release checks compare the sizes and SHA-256 hashes with `src/earcopy_service/dettato-models.json`. The upstream model cards list the training datasets.
 
-### Model weights
+## Beat-grid utilities
 
-The EarCopy Assist GitHub Release distributes the official `small`, `medium`,
-and `large` model weights without modification as model archives. They are licensed under
-[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and use and
-redistribution are restricted to non-commercial purposes. The creators are
-Kyutai and Mirelo. The official model pages also publish additional conditions
-covering input music, generated content, compliance with applicable law,
-warranty disclaimers, and indemnification. Users must hold every right or
-authorization required for the music they submit. The warranty disclaimer is
-in Section 5 of CC BY-NC 4.0. The bundled attribution notice is
-`app/resources/licenses/MuScriptor/MODEL_NOTICE.txt`.
+The beat grid and onset-delay calculation adapt MIT-licensed code from MuScriptor 0.4.0. Copyright (c) 2026 Kyutai x Mirelo. The license and attribution are in `resources/licenses/Beat_Grid/`. Source: <https://github.com/muscriptor/muscriptor/tree/v0.4.0>.
 
-- <https://huggingface.co/MuScriptor/muscriptor-small>
-- <https://huggingface.co/MuScriptor/muscriptor-medium>
-- <https://huggingface.co/MuScriptor/muscriptor-large>
-- Modifications: none
-- small SHA-256: `bbd482c786b895cf7d8f44185073d951adae2ebb8a66f82ca84cd1f84569549c`
-- medium SHA-256: `ac80adbdf85d87231735fd948af7013441c0afced316c4e9067fd5d8a7fb97ec`
-- large SHA-256: `ac4eb6ea87dfc26b6ca6b954c6b967ab87ad4c7d08e078b25214f13ed051f397`
+- The initial release drew on the design of note-event display, the piano roll, and synchronized source and SoundFont playback.
 
 ## Beat This!
 
-- Use: MuScriptor 0.4.0 beat analysis and onset-time correction
+- Use: beat and downbeat analysis
 - Model: `final0` (published weights bundled without modification)
 - Code and model weight license: MIT
 - Copyright: Copyright (c) 2024 Institute of Computational Perception, JKU Linz, Austria
@@ -208,6 +190,7 @@ The following inventory lists the packages used at application runtime.
 | click | 8.4.2 | BSD-3-Clause | <https://github.com/pallets/click> |
 | colorama | 0.4.6 | BSD-3-Clause | <https://github.com/tartley/colorama> |
 | decorator | 5.3.1 | BSD-2-Clause | <https://github.com/micheles/decorator> |
+| dettato | 2.0.1 | Apache-2.0 | <https://github.com/kobimusic/dettato> |
 | einops | 0.8.2 | MIT | <https://github.com/arogoz/einops> |
 | fastapi | 0.140.0 | MIT | <https://github.com/fastapi/fastapi> |
 | filelock | 3.32.0 | MIT | <https://github.com/tox-dev/py-filelock> |
@@ -219,6 +202,7 @@ The following inventory lists the packages used at application runtime.
 | httpx | 0.28.1 | BSD-3-Clause | <https://github.com/encode/httpx> |
 | huggingface-hub | 1.24.0 | Apache-2.0 | <https://github.com/huggingface/huggingface_hub> |
 | idna | 3.18 | BSD-3-Clause | <https://github.com/kjd/idna> |
+| importlib-resources | 7.1.0 | Apache-2.0 | <https://github.com/python/importlib_resources> |
 | Jinja2 | 3.1.6 | BSD-3-Clause | <https://github.com/pallets/jinja> |
 | joblib | 1.5.3 | BSD-3-Clause | <https://github.com/joblib/joblib> |
 | lazy-loader | 0.5 | BSD-3-Clause | <https://github.com/scientific-python/lazy-loader> |
@@ -230,7 +214,6 @@ The following inventory lists the packages used at application runtime.
 | mido | 1.3.3 | MIT | <https://github.com/mido/mido> |
 | mpmath | 1.3.0 | BSD-3-Clause | <https://github.com/mpmath/mpmath> |
 | msgpack | 1.2.1 | Apache-2.0 | <https://github.com/msgpack/msgpack-python> |
-| muscriptor | 0.4.0 | MIT | <https://github.com/muscriptor/muscriptor> |
 | narwhals | 2.24.0 | MIT | <https://github.com/narwhals-dev/narwhals> |
 | networkx | 3.6.1 | BSD-3-Clause | <https://github.com/networkx/networkx> |
 | numba | 0.66.0 | BSD | <https://github.com/numba/numba> |
@@ -238,6 +221,7 @@ The following inventory lists the packages used at application runtime.
 | packaging | 26.2 | Apache-2.0 OR BSD-2-Clause | <https://github.com/pypa/packaging> |
 | platformdirs | 4.11.0 | MIT | <https://github.com/tox-dev/platformdirs> |
 | pooch | 1.9.0 | BSD-3-Clause | <https://github.com/fatiando/pooch> |
+| pretty-midi | 0.2.11.post0 | MIT | <https://github.com/craffel/pretty-midi> |
 | pycparser | 3.0 | BSD-3-Clause | <https://github.com/eliben/pycparser> |
 | pydantic | 2.13.4 | MIT | <https://github.com/pydantic/pydantic> |
 | pydantic-core | 2.46.4 | MIT | <https://github.com/pydantic/pydantic-core> |
@@ -253,6 +237,7 @@ The following inventory lists the packages used at application runtime.
 | scipy | 1.17.1 | BSD-3-Clause + bundled notices | <https://github.com/scipy/scipy> |
 | setuptools | 83.0.0 | MIT | <https://github.com/pypa/setuptools> |
 | shellingham | 1.5.4 | ISC | <https://github.com/sarugaku/shellingham> |
+| six | 1.17.0 | MIT | <https://github.com/benjaminp/six> |
 | soundfile | 0.14.0 | BSD-3-Clause; bundled libsndfile LGPL-2.1-or-later | <https://github.com/bastibe/python-soundfile> |
 | soxr | 1.1.0 | LGPL-2.1-or-later + bundled notices | <https://github.com/dofuuz/python-soxr> |
 | starlette | 1.3.1 | BSD-3-Clause | <https://github.com/Kludex/starlette> |

@@ -36,18 +36,7 @@ from .musicxml_export import (
     build_musicxml,
     export_musicxml,
 )
-from .model_profiles import (
-    InferenceBackend,
-    ModelProfile,
-    ModelProfileStore,
-    configured_model_directories,
-)
-from .model_downloads import download_muscriptor_model, model_download_options
-from .model_validation import (
-    ModelValidationResult,
-    ModelVariant,
-    validate_model_file,
-)
+from .model_profiles import ModelProfile, dettato_model_directory, dettato_model_profile
 from .models import Note, Project, Stem, Track, TranscriptionInputResult
 from .presets import BUILTIN_PRESETS
 from .project_io import load_project
@@ -58,7 +47,6 @@ from .stem_separation import (
     export_stems,
     stem_model_status,
 )
-from .spectral_difference import calculate_spectral_difference
 from .tempo_estimation import TempoEstimate, estimate_tempo
 from .timebase import quantize_project
 from .transcription_option_processing import apply_saved_transcription_options
@@ -72,24 +60,6 @@ from .velocity_estimation import apply_stem_amplitude_velocity_setting
 
 class ApiModel(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
-
-
-class ModelValidationRequest(ApiModel):
-    path: str
-    variant: ModelVariant | None = None
-
-
-class ModelRegistrationRequest(ApiModel):
-    profile_name: str = Field(alias="profileName", min_length=1, max_length=120)
-    path: str
-    variant: ModelVariant | None = None
-    dtype: Literal["float32", "float16"] = "float16"
-    default_backend: InferenceBackend = Field(default="Auto", alias="defaultBackend")
-
-
-class ModelDownloadRequest(ApiModel):
-    variant: ModelVariant = "medium"
-    terms_accepted: Literal[True] = Field(alias="termsAccepted")
 
 
 class ScoreExportRequest(ApiModel):
@@ -163,17 +133,6 @@ class CacheDeleteRequest(ApiModel):
     entry_id: str = Field(alias="entryId")
 
 
-class SpectralDifferenceRequest(ApiModel):
-    source_paths: list[str] = Field(alias="sourcePaths", min_length=1, max_length=6)
-    synthesized_path: str = Field(alias="synthesizedPath")
-    duration_sec: float = Field(alias="durationSec", gt=0, le=900)
-    timeline_offset_sec: float = Field(alias="timelineOffsetSec")
-    bpm: float = Field(gt=0, le=300)
-    beat_offset_sec: float = Field(alias="beatOffsetSec")
-    numerator: int = Field(ge=1, le=12)
-    denominator: Literal[2, 4, 8, 16]
-
-
 class StemAmplitudeVelocityRequest(ApiModel):
     notes: list[Note]
     stems: list[Stem]
@@ -192,7 +151,6 @@ class SavedTranscriptionOptionsRequest(ApiModel):
 def create_app(
     session_token: str | None = None,
     job_manager: TranscriptionJobManager | None = None,
-    model_store: ModelProfileStore | None = None,
     preset_store: UserPresetStore | None = None,
 ) -> FastAPI:
     token = session_token if session_token is not None else os.getenv(
@@ -214,9 +172,7 @@ def create_app(
         )
     jobs = job_manager or TranscriptionJobManager()
     audio_cache = user_data / "cache" / "audio"
-    profiles = model_store or ModelProfileStore(
-        user_data / "model-profiles.json"
-    )
+    model_directory = dettato_model_directory()
     user_presets = preset_store or UserPresetStore(user_data / "presets.json")
 
     async def require_token(authorization: str | None = Header(default=None)) -> None:
@@ -333,50 +289,13 @@ def create_app(
             raise HTTPException(status_code=404, detail="プリセットが見つかりません")
         return {"deleted": True}
 
-    @app.post("/api/v1/models/validate")
-    async def validate_model(
-        request: ModelValidationRequest,
-        authorization: str | None = Header(default=None),
-    ) -> ModelValidationResult:
-        await require_token(authorization)
-        try:
-            return validate_model_file(Path(request.path), request.variant)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
     @app.get("/api/v1/models")
     async def list_models(
         authorization: str | None = Header(default=None),
     ) -> list[ModelProfile]:
         await require_token(authorization)
-        try:
-            return profiles.discover_local_models(configured_model_directories())
-        except ValueError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    @app.get("/api/v1/models/download-options")
-    async def model_download_catalog(
-        authorization: str | None = Header(default=None),
-    ) -> list[dict]:
-        await require_token(authorization)
-        try:
-            return await run_in_threadpool(model_download_options, profiles.list())
-        except RuntimeError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    @app.post("/api/v1/models/download")
-    async def download_model(
-        request: ModelDownloadRequest,
-        authorization: str | None = Header(default=None),
-    ) -> StreamingResponse:
-        await require_token(authorization)
-        directories = configured_model_directories()
-        model_root = (
-            directories[0] if directories else user_data.parent / "models" / "muscriptor"
-        )
-        return stream_download(lambda progress: download_muscriptor_model(
-            request.variant, model_root, profiles, progress_callback=progress
-        ))
+        profile = await run_in_threadpool(dettato_model_profile, model_directory)
+        return [profile] if profile is not None else []
 
     @app.get("/api/v1/backends")
     async def list_backends(
@@ -424,23 +343,6 @@ def create_app(
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"deleted": True}
-
-    @app.post("/api/v1/models/register", status_code=201)
-    async def register_model(
-        request: ModelRegistrationRequest,
-        authorization: str | None = Header(default=None),
-    ) -> ModelProfile:
-        await require_token(authorization)
-        try:
-            return profiles.register(
-                profile_name=request.profile_name,
-                model_path=Path(request.path),
-                expected_variant=request.variant,
-                dtype=request.dtype,
-                default_backend=request.default_backend,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/v1/audio/inspect")
     async def audio_inspect(
@@ -526,54 +428,19 @@ def create_app(
         except (OSError, RuntimeError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v1/audio/spectral-difference")
-    async def spectral_difference(
-        request: SpectralDifferenceRequest,
-        authorization: str | None = Header(default=None),
-    ) -> dict:
-        await require_token(authorization)
-
-        def calculate():
-            source_paths = [
-                prepare_analysis_audio(Path(path), audio_cache)
-                for path in request.source_paths
-            ]
-            return calculate_spectral_difference(
-                source_paths,
-                Path(request.synthesized_path),
-                duration_sec=request.duration_sec,
-                timeline_offset_sec=request.timeline_offset_sec,
-                bpm=request.bpm,
-                beat_offset_sec=request.beat_offset_sec,
-                numerator=request.numerator,
-                denominator=request.denominator,
-            )
-
-        try:
-            result = await run_in_threadpool(calculate)
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {
-            "intervals": [
-                {
-                    "startSec": interval.start_sec,
-                    "endSec": interval.end_sec,
-                    "measureNumber": interval.measure_number,
-                    "beatInMeasure": interval.beat_in_measure,
-                    "value": interval.value,
-                }
-                for interval in result.intervals
-            ],
-            "minimum": result.minimum,
-            "maximum": result.maximum,
-        }
-
     @app.post("/api/v1/jobs/transcribe", status_code=202)
     async def transcribe(
         request: TranscriptionJobRequest,
         authorization: str | None = Header(default=None),
     ) -> dict[str, str]:
         await require_token(authorization)
+        if request.model_variant != "dettato":
+            raise HTTPException(status_code=422, detail="採譜モデルにはDettatoを使用してください")
+        profile = await run_in_threadpool(dettato_model_profile, model_directory)
+        if profile is None:
+            raise HTTPException(status_code=409, detail="同梱のDettatoモデルを読み込めません")
+        if Path(request.model_path).resolve() != Path(profile.model_path):
+            raise HTTPException(status_code=422, detail="同梱のDettatoモデルを指定してください")
         return {"jobId": str(jobs.start(request))}
 
     @app.post("/api/v1/notes/stem-amplitude-velocity")

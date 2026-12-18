@@ -371,6 +371,12 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.model-sample-rate-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .inline-action {
   border: 0;
   background: transparent;
@@ -1768,28 +1774,6 @@ select:focus-visible {
   color: #737e90;
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 10px;
-}
-
-.spectral-difference-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-
-.spectral-difference-legend i {
-  width: 56px;
-  height: 5px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #37a674, #e0a82e, #d64b4b);
-}
-
-.spectral-difference-error {
-  min-width: 0;
-  overflow: hidden;
-  color: #ff9696;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .modal-backdrop {

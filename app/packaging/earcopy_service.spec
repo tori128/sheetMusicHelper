@@ -3,30 +3,13 @@ import os
 import sys
 from importlib.metadata import PackageNotFoundError, distribution
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 
 app_root = Path(SPECPATH).parent
 repository_root = app_root.parent
 sys.path.insert(0, str(repository_root / "scripts"))
 from release_privacy import runtime_metadata
-muscriptor_datas, muscriptor_binaries, muscriptor_hidden = collect_all(
-    "muscriptor"
-)
-excluded_muscriptor_media_extensions = {
-    ".aac",
-    ".ecaproj",
-    ".flac",
-    ".m4a",
-    ".mp3",
-    ".ogg",
-    ".wav",
-}
-muscriptor_datas = [
-    entry
-    for entry in muscriptor_datas
-    if Path(entry[0]).suffix.lower() not in excluded_muscriptor_media_extensions
-]
 ffmpeg_root = Path(
     os.getenv(
         "EARCOPY_FFMPEG_ROOT",
@@ -91,6 +74,7 @@ runtime_distributions = [
     "click",
     "colorama",
     "decorator",
+    "dettato",
     "einops",
     "fastapi",
     "filelock",
@@ -98,22 +82,19 @@ runtime_distributions = [
     "h11",
     "hf-xet",
     "httpcore",
-    "httptools",
     "httpx",
     "huggingface-hub",
     "idna",
+    "importlib-resources",
     "Jinja2",
     "joblib",
     "lazy-loader",
     "librosa",
     "llvmlite",
-    "markdown-it-py",
     "MarkupSafe",
-    "mdurl",
     "mido",
     "mpmath",
     "msgpack",
-    "muscriptor",
     "narwhals",
     "networkx",
     "numba",
@@ -121,21 +102,17 @@ runtime_distributions = [
     "packaging",
     "platformdirs",
     "pooch",
+    "pretty-midi",
     "pycparser",
     "pydantic",
     "pydantic-core",
-    "Pygments",
-    "python-dotenv",
-    "python-multipart",
     "PyYAML",
     "requests",
-    "rich",
     "rotary-embedding-torch",
     "safetensors",
     "scikit-learn",
     "scipy",
-    "setuptools",
-    "shellingham",
+    "six",
     "soundfile",
     "soxr",
     "starlette",
@@ -144,22 +121,37 @@ runtime_distributions = [
     "torch",
     "torchaudio",
     "tqdm",
-    "typer",
     "typing-extensions",
     "typing-inspection",
     "urllib3",
     "uvicorn",
+]
+
+# Uvicorn extras and build dependencies can also be present in the build environment.
+optional_distributions = [
+    "httptools",
+    "markdown-it-py",
+    "mdurl",
+    "Pygments",
+    "python-dotenv",
+    "python-multipart",
+    "rich",
+    "setuptools",
+    "shellingham",
+    "typer",
     "watchfiles",
     "websockets",
 ]
 
 
-def collect_distribution_licenses(distribution_names):
+def collect_distribution_licenses(distribution_names, *, required=True):
     collected = []
     for requested_name in distribution_names:
         try:
             package = distribution(requested_name)
         except PackageNotFoundError as error:
+            if not required:
+                continue
             raise RuntimeError(
                 f"Runtime license metadata is missing: {requested_name}"
             ) from error
@@ -189,6 +181,7 @@ python_license = Path(sys.base_prefix) / "LICENSE.txt"
 if not python_license.is_file():
     raise RuntimeError("CPython license text is missing")
 runtime_license_datas = collect_distribution_licenses(runtime_distributions)
+runtime_license_datas += collect_distribution_licenses(optional_distributions, required=False)
 runtime_license_datas.append(
     (str(python_license), "licenses/python/Python-3.11")
 )
@@ -196,29 +189,28 @@ runtime_license_datas.append(
 analysis = Analysis(
     [str(app_root / "packaging" / "backend_entry.py")],
     pathex=[str(repository_root / "src")],
-    binaries=libsndfile_binaries + muscriptor_binaries + media_binaries,
+    binaries=libsndfile_binaries + media_binaries,
     datas=(
         [
             (
-                str(repository_root / "src" / "earcopy_service" / "model-downloads.json"),
+                str(repository_root / "src" / "earcopy_service" / "dettato-models.json"),
                 "earcopy_service",
             )
         ]
-        + muscriptor_datas
         + copy_metadata("earcopy-assist")
+        + copy_metadata("dettato")
         + media_datas
         + libsndfile_datas
         + runtime_license_datas
     ),
     hiddenimports=(
-        muscriptor_hidden
-        + collect_submodules("muscriptor")
+        collect_submodules("dettato")
         + collect_submodules("earcopy_service")
     ),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest", "__main__"],
+    excludes=["pytest", "__main__", "muscriptor"],
     noarchive=False,
 )
 analysis.datas = runtime_metadata(analysis.datas)

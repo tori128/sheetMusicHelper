@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from math import floor
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -12,7 +13,7 @@ class TempoUnavailableError(ValueError):
 
 
 class TempoEstimate(BaseModel):
-    bpm: float = Field(ge=20.0, le=300.0)
+    bpm: int = Field(ge=20, le=300)
     sample_rate: int = Field(alias="sampleRate")
     beat_offset_sec: float = Field(ge=0.0, alias="beatOffsetSec")
     beats_per_bar: int | None = Field(default=None, alias="beatsPerBar")
@@ -31,9 +32,10 @@ def estimate_tempo(
         raise TempoUnavailableError("拍を十分に検出できませんでした。BPMと拍子を指定してください")
     if not 20.0 <= grid.bpm <= 300.0:
         raise ValueError(f"BPM推定値が範囲外です: {grid.bpm}")
-    measure_duration = (60.0 / grid.bpm) * numerator * 4 / denominator
+    bpm = floor(grid.bpm + 0.5)
+    measure_duration = (60.0 / bpm) * numerator * 4 / denominator
     return TempoEstimate(
-        bpm=grid.bpm,
+        bpm=bpm,
         sampleRate=16_000,
         beatOffsetSec=grid.first_downbeat % measure_duration,
         beatsPerBar=grid.beats_per_bar,

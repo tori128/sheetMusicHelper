@@ -94,8 +94,8 @@ describe("ServiceManager", () => {
       expect.objectContaining({
         env: expect.objectContaining({
           EARCOPY_USER_DATA: "D:\\EarCopyAssist\\UserData",
-          EARCOPY_MODELS_DIRS:
-            "D:\\EarCopyAssist\\models\\muscriptor",
+          EARCOPY_DETTATO_MODEL_DIR:
+            "D:\\EarCopyAssist\\resources\\models\\dettato",
           EARCOPY_STEM_MODEL_DIR:
             "D:\\EarCopyAssist\\models",
         }),
@@ -116,8 +116,8 @@ describe("ServiceManager", () => {
       expect.objectContaining({
         env: expect.objectContaining({
           EARCOPY_USER_DATA: "D:\\Portable\\EarCopyAssist\\UserData",
-          EARCOPY_MODELS_DIRS:
-            "D:\\Portable\\EarCopyAssist\\models\\muscriptor",
+          EARCOPY_DETTATO_MODEL_DIR:
+            "D:\\EarCopyAssist\\resources\\models\\dettato",
           EARCOPY_STEM_MODEL_DIR:
             "D:\\Portable\\EarCopyAssist\\models",
         }),

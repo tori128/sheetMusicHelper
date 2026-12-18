@@ -210,90 +210,6 @@ describe("LocalApiClient", () => {
     );
   });
 
-  it("requests beat-level spectral differences from the local service", async () => {
-    const result = {
-      intervals: [
-        {
-          startSec: 0,
-          endSec: 0.5,
-          measureNumber: 1,
-          beatInMeasure: 1,
-          value: 0.25,
-        },
-      ],
-      minimum: 0.25,
-      maximum: 0.25,
-    };
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(result), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const client = new LocalApiClient({
-      baseUrl: "http://127.0.0.1:54321",
-      token: "local-secret",
-    });
-    const request = {
-      sourcePaths: ["D:\\audio\\source.wav"],
-      synthesizedPath: "D:\\cache\\synthesized.wav",
-      durationSec: 10,
-      timelineOffsetSec: 0,
-      bpm: 120,
-      beatOffsetSec: 0,
-      numerator: 4,
-      denominator: 4,
-    };
-
-    await expect(client.calculateSpectralDifference(request)).resolves.toEqual(
-      result,
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:54321/api/v1/audio/spectral-difference",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify(request),
-      }),
-    );
-  });
-
-  it("registers a local model with automatic backend selection", async () => {
-    const profile = {
-      id: "model-1",
-      profileName: "MuScriptor Small",
-      modelPath: "D:\\models\\small\\model.safetensors",
-      fileName: "model.safetensors",
-      sha256: "hash",
-      variant: "small",
-      dtype: "float16",
-      defaultBackend: "Auto",
-    };
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(profile), {
-        status: 201,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const client = new LocalApiClient({
-      baseUrl: "http://127.0.0.1:54321",
-      token: "local-secret",
-    });
-
-    await expect(
-      client.registerModel(profile.modelPath, profile.profileName),
-    ).resolves.toEqual(profile);
-
-    const request = fetchMock.mock.calls[0][1] as RequestInit;
-    expect(JSON.parse(String(request.body))).toEqual({
-      profileName: "MuScriptor Small",
-      path: "D:\\models\\small\\model.safetensors",
-      dtype: "float16",
-      defaultBackend: "Auto",
-    });
-  });
-
   it("uses float32 only for an explicitly selected CPU backend", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ jobId: "job-1" }), {
@@ -357,7 +273,7 @@ describe("LocalApiClient", () => {
       "separated",
       "Auto",
       {
-        drumOnsetGuide: true,
+        drumOnsetGuide: false,
         timingGuideNoteFilter: true,
         velocityFromStemAmplitude: true,
       },
@@ -376,7 +292,7 @@ describe("LocalApiClient", () => {
         mode: "separated",
         transcriptionProfile: "fast",
         instrumentSelectionMode: "automatic",
-        drumOnsetGuide: true,
+        drumOnsetGuide: false,
         timingGuideNoteFilter: true,
         velocityFromStemAmplitude: true,
         transcriptionInputNames: ["bass"],

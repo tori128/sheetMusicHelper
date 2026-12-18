@@ -5,11 +5,11 @@ import { AboutDialog } from "./AboutDialog";
 
 const model: ModelProfile = {
   id: "model-1",
-  profileName: "MuScriptor small",
+  profileName: "Dettato 2.0.1",
   modelPath: "D:\\models\\model.safetensors",
   fileName: "model.safetensors",
   sha256: "a".repeat(64),
-  variant: "small",
+  variant: "dettato",
   dtype: "float32",
   defaultBackend: "CPU",
 };
@@ -25,13 +25,13 @@ describe("AboutDialog", () => {
       value: {
         getAboutInfo: vi.fn().mockResolvedValue({
           appVersion: "0.1.0",
-          engineVersion: "0.3.0",
+          engineVersion: "2.0.1",
           notices: [
             { name: "THIRD_PARTY_NOTICES.txt", text: "notices" },
-            { name: "MuScriptor/LICENSE", text: "MIT License" },
+            { name: "Dettato/LICENSE", text: "Apache License" },
             {
-              name: "MuScriptor/README.md",
-              text: "Copyright (c) 2026 Kyutai x Mirelo",
+              name: "Dettato/NOTICE",
+              text: "Copyright 2026 KobiMusic",
             },
           ],
         }),
@@ -42,17 +42,17 @@ describe("AboutDialog", () => {
 
     await waitFor(() => {
       expect(screen.getByText("0.1.0")).toBeInTheDocument();
-      expect(screen.getByText("0.3.0")).toBeInTheDocument();
+      expect(screen.getByText("2.0.1")).toBeInTheDocument();
     });
-    expect(screen.getByText("MuScriptor small")).toBeInTheDocument();
+    expect(screen.getByText("Dettato 2.0.1")).toBeInTheDocument();
     expect(screen.getByText("a".repeat(64))).toBeInTheDocument();
-    expect(screen.getByText("CC BY-NC 4.0")).toBeInTheDocument();
+    expect(screen.getByText("Apache-2.0")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("MuScriptor/LICENSE"));
-    expect(screen.getByText("MIT License")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("MuScriptor/README.md"));
+    fireEvent.click(screen.getByText("Dettato/LICENSE"));
+    expect(screen.getByText("Apache License")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Dettato/NOTICE"));
     expect(
-      screen.getByText("Copyright (c) 2026 Kyutai x Mirelo"),
+      screen.getByText("Copyright 2026 KobiMusic"),
     ).toBeInTheDocument();
   });
 });

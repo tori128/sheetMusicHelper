@@ -7,8 +7,6 @@ import type {
   SeparatedTranscriptionSettings,
   InstrumentSelectionMode,
   ModelProfile,
-  ModelVariant,
-  ModelDownloadOption,
   ModelDownloadProgress,
   ModelDownloadProgressCallback,
   ModelValidationResult,
@@ -26,10 +24,6 @@ import type {
   ProjectTranscriptionInputResult,
   ScoreValidationResult,
 } from "./types";
-import type {
-  SpectralDifferenceRequest,
-  SpectralDifferenceResult,
-} from "./spectral-difference";
 
 export class ApiError extends Error {
   constructor(
@@ -132,14 +126,6 @@ export class LocalApiClient {
     return this.request("/api/v1/models");
   }
 
-  get modelDownloads(): Promise<ModelDownloadOption[]> {
-    return this.request("/api/v1/models/download-options");
-  }
-
-  downloadModel(variant: ModelVariant, onProgress: ModelDownloadProgressCallback): Promise<ModelProfile> {
-    return this.download("/api/v1/models/download", { variant, termsAccepted: true }, onProgress);
-  }
-
   get backends(): Promise<BackendCapability[]> {
     return this.request("/api/v1/backends");
   }
@@ -210,14 +196,6 @@ export class LocalApiClient {
     });
   }
 
-  calculateSpectralDifference(
-    request: SpectralDifferenceRequest,
-  ): Promise<SpectralDifferenceResult> {
-    return this.request("/api/v1/audio/spectral-difference", {
-      method: "POST",
-      body: JSON.stringify(request),
-    });
-  }
 
   loadProject(path: string): Promise<ProjectDocument> {
     return this.request("/api/v1/projects/load", {
@@ -233,17 +211,6 @@ export class LocalApiClient {
     });
   }
 
-  registerModel(path: string, profileName: string): Promise<ModelProfile> {
-    return this.request("/api/v1/models/register", {
-      method: "POST",
-      body: JSON.stringify({
-        profileName,
-        path,
-        dtype: "float16",
-        defaultBackend: "Auto",
-      }),
-    });
-  }
 
   exportMidi(project: ProjectDocument, outputPath: string): Promise<string> {
     return this.request<{ path: string }>("/api/v1/export/midi", {
@@ -292,7 +259,7 @@ export class LocalApiClient {
     mode: "direct" | "separated",
     backend: ModelProfile["defaultBackend"],
     separatedSettings: SeparatedTranscriptionSettings = {
-      drumOnsetGuide: true,
+      drumOnsetGuide: false,
       timingGuideNoteFilter: true,
       velocityFromStemAmplitude: true,
     },

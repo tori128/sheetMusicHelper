@@ -16,11 +16,6 @@ import {
 } from "../store/project-editing";
 import type { EstimatedChordSpan } from "./chord-estimation";
 import {
-  normalizeSpectralDifferenceForDisplay,
-  spectralDifferenceColor,
-  type SpectralDifferenceInterval,
-} from "../spectral-difference";
-import {
   isStandardDrumPitch,
   STANDARD_DRUM_NAMES,
   visibleDrumPitchRows,
@@ -58,7 +53,6 @@ interface PianoRollCanvasProps {
     denominator: number;
   };
   chordSpans: readonly EstimatedChordSpan[];
-  spectralDifferences?: readonly SpectralDifferenceInterval[];
   mode: "pitched" | "drums";
   selectedNoteIds: ReadonlySet<string>;
   initialScrollTimeSec: number;
@@ -144,8 +138,6 @@ const ROW_HEIGHT = 12;
 const DRUM_ROW_HEIGHT = 18;
 const HEADER_HEIGHT = 48;
 const CHORD_LABEL_Y = 13;
-const SPECTRAL_DIFFERENCE_Y = 18;
-const SPECTRAL_DIFFERENCE_HEIGHT = 4;
 const MEASURE_LABEL_Y = 32;
 const TIME_LABEL_Y = 45;
 const BEAT_LABEL_Y = 39;
@@ -167,7 +159,6 @@ export function PianoRollCanvas({
   beatOffsetSec,
   timeSignature,
   chordSpans,
-  spectralDifferences = [],
   mode,
   selectedNoteIds,
   initialScrollTimeSec,
@@ -208,18 +199,6 @@ export function PianoRollCanvas({
     scale: number;
   } | null>(null);
   const [size, setSize] = useState({ width: 800, height: 500 });
-  const spectralDifferenceRange = useMemo(() => {
-    if (spectralDifferences.length === 0) {
-      return null;
-    }
-    return spectralDifferences.reduce(
-      (range, interval) => ({
-        minimum: Math.min(range.minimum, interval.value),
-        maximum: Math.max(range.maximum, interval.value),
-      }),
-      { minimum: Number.POSITIVE_INFINITY, maximum: Number.NEGATIVE_INFINITY },
-    );
-  }, [spectralDifferences]);
   const [scroll, setScroll] = useState({ left: 0, top: 0 });
   const [selection, setSelection] = useState<Rectangle | null>(null);
   const [noteEditPreview, setNoteEditPreview] =
@@ -576,32 +555,6 @@ export function PianoRollCanvas({
       timeSignature.numerator,
       timeSignature.denominator,
     );
-    if (spectralDifferences.length > 0) {
-      for (const interval of spectralDifferences) {
-        if (interval.endSec <= startSec || interval.startSec >= endSec) {
-          continue;
-        }
-        const x = interval.startSec * pixelsPerSecond - scroll.left;
-        const width = Math.max(
-          1,
-          (interval.endSec - interval.startSec) * pixelsPerSecond,
-        );
-        const displayValue = spectralDifferenceRange === null
-          ? interval.value
-          : normalizeSpectralDifferenceForDisplay(
-              interval.value,
-              spectralDifferenceRange.minimum,
-              spectralDifferenceRange.maximum,
-            );
-        context.fillStyle = spectralDifferenceColor(displayValue);
-        context.fillRect(
-          x,
-          SPECTRAL_DIFFERENCE_Y,
-          width,
-          SPECTRAL_DIFFERENCE_HEIGHT,
-        );
-      }
-    }
     for (const line of beatLines) {
       if (!line.isMeasureStart && beatSpacing < 5) {
         continue;
@@ -800,8 +753,6 @@ export function PianoRollCanvas({
     }
   }, [
     chordSpans,
-    spectralDifferences,
-    spectralDifferenceRange,
     drumPitchRows,
     index,
     noteEditPreview,
@@ -1226,19 +1177,9 @@ export function PianoRollCanvas({
     if (dragStart.current === null) {
       const point = pointFromEvent(event);
       if (point.y < HEADER_HEIGHT) {
-        const timeSec = (point.x + scroll.left) / pixelsPerSecond;
-        const interval = spectralDifferences.find(
-          (candidate) =>
-            candidate.startSec <= timeSec && candidate.endSec > timeSec,
-        );
-        event.currentTarget.title =
-          interval === undefined
-            ? ""
-            : `原音との差 ${interval.value.toFixed(3)}（${interval.measureNumber}.${interval.beatInMeasure}）`;
         event.currentTarget.style.cursor = "pointer";
         return;
       }
-      event.currentTarget.title = "";
       if (tool === "erase") {
         event.currentTarget.style.cursor = "crosshair";
         return;
@@ -1398,8 +1339,7 @@ export function PianoRollCanvas({
           onPointerCancel={cancelPointerInteraction}
           onLostPointerCapture={handleLostPointerCapture}
           onPointerLeave={(event) => {
-            event.currentTarget.title = "";
-            if (
+                  if (
               activePointerId.current === null &&
               dragStart.current === null
             ) {

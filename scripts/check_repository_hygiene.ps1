@@ -16,7 +16,7 @@ try {
         '(?i)(^|/)id_(?:rsa|ed25519)$',
         '(?i)\.(?:exe|dll|pdb|lib|obj|pfx|p12|pem|key|dmp|log)$',
         '(?i)\.(ecaproj|safetensors|ckpt|pt|pth|onnx|th|gguf)$',
-        '(?i)\.(wav|mp3|m4a|flac|ogg|aac)$',
+        '(?i)\.(wav|mp3|m4a|flac|ogg|aac|mp4|mov|mkv|webm)$',
         '(?i)^models/.*\.(bin|safetensors|ckpt|pt|pth|onnx|th|gguf)$'
     )
     foreach ($path in $trackedFiles) {

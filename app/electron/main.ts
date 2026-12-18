@@ -1,6 +1,5 @@
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import {
   readFile,
@@ -32,11 +31,6 @@ const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const portableUserDataPath = resolvePortableUserDataPath();
 const logPath = join(portableUserDataPath, "logs", "app.log");
 const crashDirectory = join(portableUserDataPath, "crashes");
-const spectralAnalysisDirectory = join(
-  portableUserDataPath,
-  "cache",
-  "spectral-analysis",
-);
 mkdirSync(crashDirectory, { recursive: true });
 app.setPath("crashDumps", crashDirectory);
 crashReporter.start({
@@ -230,7 +224,9 @@ async function readLicenseNotices(): Promise<
         "earcopy_service",
         "_internal",
       );
-  await collect(join(backendRoot, "licenses"), "Backend");
+  if (app.isPackaged) {
+    await collect(join(backendRoot, "licenses"), "Backend");
+  }
   return Promise.all(
     files.map(async (file) => ({
       name: file.name,
@@ -248,8 +244,6 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
         window.desktopApi &&
         typeof window.desktopApi.getServiceConnection === "function"
       ),
-      termsReady: Boolean(document.querySelector(".startup-terms-dialog")),
-      termsText: document.querySelector(".startup-terms-dialog")?.textContent ?? "",
       screenReady: Boolean(document.querySelector(".new-project-screen")),
       backendReady: Boolean(
         document.querySelector('option[value="Auto"]:not(:disabled)') &&
@@ -259,23 +253,13 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
           'option[value="Auto"], option[value="CPU"], option[value="CUDA"]',
         ).length === 3
       ),
-      modelLabels: [
-        ...(
-          [...document.querySelectorAll(".form-field")].find(
-            (field) => field.textContent?.includes("MuScriptorモデル")
-          )?.querySelectorAll("select option") ?? []
-        )
-      ].map((option) => option.textContent?.trim() ?? ""),
       errorText: document.querySelector(".bootstrap-message.is-error")?.textContent ?? "",
       bodyText: document.body?.innerText ?? "",
       readyState: document.readyState
     })`)) as {
       apiReady: boolean;
-      termsReady: boolean;
-      termsText: string;
       screenReady: boolean;
       backendReady: boolean;
-      modelLabels: string[];
       errorText: string;
       bodyText: string;
       readyState: string;
@@ -290,54 +274,20 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
     if (result.errorText) {
       throw new Error(`Renderer初期化エラー: ${result.errorText}`);
     }
-    if (result.termsReady) {
-      for (const requiredText of [
-        "MuScriptorモデルの利用条件",
-        "CC BY-NC 4.0",
-        "非商用目的",
-        "必要な権利または許諾",
-      ]) {
-        if (!result.termsText.includes(requiredText)) {
-          throw new Error(`起動時の利用条件に必要な表示がありません: ${requiredText}`);
-        }
-      }
-      await window.webContents.executeJavaScript(`(() => {
-        const dialog = document.querySelector(".startup-terms-dialog");
-        const checkbox = dialog?.querySelector('input[type="checkbox"]');
-        const accept = [...(dialog?.querySelectorAll("button") ?? [])].find(
-          (button) => button.textContent?.trim() === "同意して起動"
-        );
-        if (!checkbox || !accept) return false;
-        if (!checkbox.checked) {
-          checkbox.click();
-          return true;
-        }
-        if (accept.disabled) return false;
-        accept.click();
-        return true;
-      })()`);
-      console.log("electron-smoke-stage: startup-terms");
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      continue;
-    }
     if (result.screenReady) {
       console.log("electron-smoke-stage: renderer-ready");
       if (!result.backendReady) {
         throw new Error("推論バックエンド選択肢が仕様と一致しません");
       }
-      if (
-        process.env.EARCOPY_SMOKE_REQUIRE_MODELS === "1" &&
-        ![
-          "MuScriptor Small",
-          "MuScriptor Medium",
-          "MuScriptor Large",
-        ].every((name) =>
-          result.modelLabels.some((label) => label.includes(name)),
-        )
-      ) {
-        throw new Error(
-          `MuScriptorモデルが表示されません: ${result.modelLabels.join(", ")}`,
-        );
+      if (process.env.EARCOPY_SMOKE_REQUIRE_MODELS === "1") {
+        const connection = await serviceManager.start();
+        const response = await fetch(new URL("/api/v1/models", connection.baseUrl), {
+          headers: { Authorization: `Bearer ${connection.token}` },
+        });
+        const models = await response.json() as Array<{ variant: string }>;
+        if (!response.ok || models.length !== 1 || models[0]?.variant !== "dettato") {
+          throw new Error("同梱のDettatoモデルを確認できません");
+        }
       }
       console.log("electron-smoke-stage: settings");
       const settingsReady = (await window.webContents.executeJavaScript(`
@@ -429,9 +379,10 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
         "EarCopy_Assist_LICENSE.txt",
         "THIRD_PARTY_NOTICES.md",
         "THIRD_PARTY_NOTICES.en.md",
-        "MuScriptor/LICENSE",
-        "MuScriptor/MODEL_NOTICE.txt",
-        "MuScriptor/README.md",
+        "Dettato/LICENSE",
+        "Dettato/NOTICE",
+        "Dettato/MODEL_SOURCES.txt",
+        "Beat_Grid/LICENSE",
         "MuseScore_General/LICENSE.md",
         "MuseScore_General/README.md",
         "MuseScore_General/SAMPLE_SOURCES.csv",
@@ -441,7 +392,7 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
         "Backend/libsndfile/COPYING",
         "Backend/libsndfile/README.txt",
         "Backend/python/Python-3.11/LICENSE.txt",
-        `Backend/python/muscriptor-${aboutInfo.engineVersion}/licenses/LICENSE`,
+        `Backend/python/dettato-${aboutInfo.engineVersion}/licenses/LICENSE`,
         "SpessaSynth-Core-LICENSE.txt",
         "SpessaSynth-Lib-LICENSE.txt",
       ];
@@ -656,11 +607,12 @@ function registerIpc(): void {
   ipcMain.handle("service:get-connection", async () => serviceManager.start());
   ipcMain.handle("app:get-about", async () => {
     const notices = await readLicenseNotices();
-    const engineVersion = notices
-      .map((notice) => /^Backend\/python\/muscriptor-([^/]+)\/licenses\/LICENSE$/.exec(notice.name)?.[1])
-      .find((version) => version !== undefined);
+    const modelSources = notices.find((notice) => notice.name === "Dettato/MODEL_SOURCES.txt");
+    const engineVersion = /^Dettato (\S+) model weights and configurations/m.exec(
+      modelSources?.text ?? "",
+    )?.[1];
     if (!engineVersion) {
-      throw new Error("MuScriptorのバージョン情報が見つかりません");
+      throw new Error("Dettatoのバージョン情報が見つかりません");
     }
     return { appVersion: app.getVersion(), engineVersion, notices };
   });
@@ -676,67 +628,6 @@ function registerIpc(): void {
         );
     return new Uint8Array(await readFile(soundFontPath));
   });
-  ipcMain.handle(
-    "analysis:write-audio",
-    async (_event, bytes: Uint8Array) => {
-      if (!(bytes instanceof Uint8Array) || bytes.byteLength < 44) {
-        throw new Error("比較用WAVのデータが不正です");
-      }
-      if (bytes.byteLength > 250 * 1024 * 1024) {
-        throw new Error("比較用WAVは250 MB以下である必要があります");
-      }
-      const header = Buffer.from(bytes.buffer, bytes.byteOffset, 12);
-      if (
-        header.toString("ascii", 0, 4) !== "RIFF" ||
-        header.toString("ascii", 8, 12) !== "WAVE"
-      ) {
-        throw new Error("比較用音声はWAV形式である必要があります");
-      }
-      mkdirSync(spectralAnalysisDirectory, { recursive: true });
-      const abandonedFiles = await readdir(spectralAnalysisDirectory, {
-        withFileTypes: true,
-      });
-      const expirationTime = Date.now() - 24 * 60 * 60 * 1_000;
-      await Promise.allSettled(
-        abandonedFiles
-          .filter(
-            (entry) =>
-              entry.isFile() &&
-              entry.name.startsWith("synth-") &&
-              extname(entry.name).toLowerCase() === ".wav",
-          )
-          .map(async (entry) => {
-            const filePath = join(spectralAnalysisDirectory, entry.name);
-            if ((await stat(filePath)).mtimeMs < expirationTime) {
-              await unlink(filePath);
-            }
-          }),
-      );
-      const outputPath = join(
-        spectralAnalysisDirectory,
-        `synth-${process.pid}-${randomUUID()}.wav`,
-      );
-      await writeFile(outputPath, bytes);
-      return outputPath;
-    },
-  );
-  ipcMain.handle(
-    "analysis:delete-audio",
-    async (_event, audioPath: string) => {
-      const resolvedPath = resolve(audioPath);
-      if (
-        dirname(resolvedPath) !== resolve(spectralAnalysisDirectory) ||
-        extname(resolvedPath).toLowerCase() !== ".wav"
-      ) {
-        throw new Error("比較用WAVのパスが不正です");
-      }
-      await unlink(resolvedPath).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") {
-          throw error;
-        }
-      });
-    },
-  );
   ipcMain.handle("audio:get-local-url", async (_event, audioPath: string) => {
     const supported = new Set([
       ".wav",
@@ -767,13 +658,6 @@ function registerIpc(): void {
       ],
     };
     const result = await dialog.showOpenDialog(options);
-    return result.canceled ? null : result.filePaths[0];
-  });
-  ipcMain.handle("dialog:select-model", async () => {
-    const result = await dialog.showOpenDialog({
-      properties: ["openFile"],
-      filters: [{ name: "MuScriptor", extensions: ["safetensors"] }],
-    });
     return result.canceled ? null : result.filePaths[0];
   });
   ipcMain.handle("dialog:select-project", async () => {

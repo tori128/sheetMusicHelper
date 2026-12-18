@@ -43,7 +43,7 @@ Other cases can be implemented and executed independently. An unresolved SPEC-01
 | Service integration | Real HTTP/SSE, TypeScript API client, Python processing, files | Inference engine and the fault injection target | Responses, event ordering, persisted/exported files | Existing partial TestClient integration; add cross-language integration |
 | UI integration | React screens, ProjectStore, editing/playback coordination | OS dialogs and controlled HTTP responses including delays/failures | UI and state after user operations | Partially existing; add feature-spanning sequences |
 | Electron E2E | Real main, preload, Renderer, embedded Python, Canvas, AudioWorklet, SoundFont, files | Only inference in deterministic tests; file selection targets the test directory | Operation logs, UI, output audio, files, process exit | Existing startup/shutdown smoke; add sequences below |
-| Real-model acceptance | Same E2E operations with MuScriptor and separation models | Real inference | Model SHA-256, note validity, completion, reopenable artifacts | Existing model smoke; add full operation sequences |
+| Real-model acceptance | Same E2E operations with Dettato and separation models | Real inference | Model SHA-256, note validity, completion, reopenable artifacts | Existing model smoke; add full operation sequences |
 | Distribution acceptance | Candidate extracted on Windows 10/11 | Real OS files and output devices | Candidate SHA-256 and results from that candidate | Existing checklist; add case-specific evidence |
 
 E2E operations use displayed controls, keyboard input, and Canvas coordinates. Direct store changes are limited to fixture initialization.
@@ -61,7 +61,7 @@ Reuse pytest, Vitest, Testing Library, and Electron. Select any E2E driver after
 | F-04 | Current format 5 project: pitched/drum notes, same-pitch overlaps, durations 0.009/0.010/0.011 and 9.999/10.000/10.001 seconds, beat phase 0.2 seconds, BPM 123.4, 3/4, 4/4, 6/8 | Note boundaries, timeline, invalid notes and immediate retriggers, drum 10 ms correction and at least 14 px hit area, persisted fields |
 | F-05 | F-04 with missing original/stems/reference results, invalid JSON, unknown format version, spaces and Japanese characters in paths | Errors preserving data, playback/editing of available transcription, corresponding operation availability |
 | F-06 | Generated 1,801-second WAV, 100,000 notes, 10/11 entries per cache kind | Streaming, drawing, latest 10 cache entries. Existing drawing criterion: 360 frames within 5,000 ms |
-| F-07 | Rights-cleared 30-second audio, small/medium/large, CPU/CUDA/Auto, real separation model | Audio/model SHA-256 and environment. Assess note validity, existing benchmarks, and completion separately from exact inferred-note equality |
+| F-07 | Rights-cleared 30-second audio, Dettato, CPU/CUDA/Auto, real separation model | Audio/model SHA-256 and environment. Assess note validity, existing benchmarks, and completion separately from exact inferred-note equality |
 
 Isolate test directories and UserData per case. Compare input SHA-256 before and after tests.
 Read exports independently using mido for MIDI, XML parsing and OSMD for MusicXML, and soundfile for WAV, rather than generating expectations with the exporter under test.
@@ -79,17 +79,17 @@ Release acceptance requires both P0 and P1. Arrows indicate operation order.
 
 | ID and priority | Preconditions and operations | Expected results and observations |
 |---|---|---|
-| UC-01 P0 | New UserData → launch → review/accept terms → new project screen → exit → restart | Main starts the service after acceptance; preload and service ports agree; 0 remaining test-owned processes after exit |
+| UC-01 P0 | Start with new UserData, open the new-project screen, quit, and restart | The embedded service listens on the preload loopback port. No test process remains after shutdown |
 | UC-02 P0 | Inject service startup failure, invalid token, or non-loopback URL → startup/API request | Invalid access rejected with an error; normal connection works after restart |
 | UC-03 P1 | Select F-01/F-02 → inspect → estimate tempo → create project | Format, timing, meter, analysis agree; silence/invalid files return to an operable state |
 | UC-04 P0 | Analyze A → select B → finish B → delayed A response → start transcription | Displayed information, transcription input, and persisted source remain B; 0 overwrites from A |
-| UC-05 P1 | Register 3 models → restart → switch model; missing separation model → download → validation failure/success | All 3 models share registration behavior; download completes after size/hash validation; retry works after interruption or mismatch |
+| UC-05 P1 | Start with bundled Dettato and a missing separation model, then test a successful download and a hash failure | Validate the bundled weights. A size or hash mismatch prevents activation and allows retry |
 
 ### Transcription, Progress, and Postprocessing
 
 | ID and priority | Preconditions and operations | Expected results and observations |
 |---|---|---|
-| UC-06 P0 | Direct transcription of F-07 → partial display → completion → save | Selected model and preset/automatic instruments applied; progress and completion agree; every trackId exists; saved result reopens |
+| UC-06 P0 | Directly transcribe F-07, review partial results, finish, and save | Dettato detects instruments. Notes refer to existing tracks. Progress and the saved project agree |
 | UC-07 P0 | Separated transcription of F-07 → per-part progress → completion → stem WAV export | Stems and tracks correspond; drum additions apply to transcription inputs; exported stems equal separation model outputs |
 | UC-08 P0 | Cancel during preparation, model loading, separation, inference, postprocessing, or queueing → transcribe again | Results stop changing after cancellation completes; next job works; partial results and edited data agree with the UI |
 | UC-09 P0 | Perform allowed note edits during transcription → partial results → completion | Result updates preserve edited IDs/notes without duplication or loss; disabled operations agree between UI and processing |
@@ -116,7 +116,7 @@ Release acceptance requires both P0 and P1. Arrows indicate operation order.
 | ID and priority | Preconditions and operations | Expected results and observations |
 |---|---|---|
 | UC-22 P0 | F-04: add → move → resize → copy/cut/paste → split/join → reassign → delete → Undo all → Redo all | Full note fields match initial state after Undo and final state after Redo; compare collisions, cross-kind reassignment, boundaries, Canvas |
-| UC-23 P1 | Show chords → edit notes; refresh mismatch → change displayed sources/BPM → delayed old result | Chords/mismatch match current notes and beats; 0 stale results displayed as current |
+| UC-23 P1 | Display chord names, edit notes or change BPM, then complete an older estimate | Chord names match the current notes and beats. Earlier estimates cannot replace current data |
 | UC-24 P0 | Create → transcribe → edit → save → exit → restart → load → play → MIDI/MusicXML export | Compare all fields and final artifacts for one project, separately from isolated fixture-based feature success |
 | UC-25 P0 | Begin save → additional edit → save response; also permission error, full disk, dialog cancellation | Only saved content becomes clean; further edits remain dirty; failures preserve existing file hash and edits |
 | UC-26 P0 | Unsaved edits → new/open/exit → cancel/save/discard confirmation | Perform selected action only; preserve edits after save failure; 0 cross-project Undo history or delayed response updates |
@@ -129,7 +129,7 @@ Release acceptance requires both P0 and P1. Arrows indicate operation order.
 | UC-28 P0 | Edit F-04 → export MIDI → reopen with mido | Note count, pitch, velocity, instruments, drum channel, timing match; time tolerance within 1 output tick |
 | UC-29 P0 | Configure MusicXML → select validation error → correct → preview → export → reopen | Resolution/key/pickup/metadata applied; validation and output agree; preview measure limit leaves full export intact |
 | UC-30 P0 | Export stems → compare duration/start with original; repeat with missing/modified cache | Valid files have expected names/content; errors identify target and preserve existing exports and source data |
-| UC-31 P1 | Create/overwrite preset → restart → select → delete; switch Japanese/English/Chinese | Preset IDs, instruments, order persist; screens and dialogs remain operable in each language |
+| UC-31 P1 | Switch between Japanese, English, and Chinese, then restart | The UI uses the chosen language and restores the selection |
 | UC-32 P0 | 10 entries per cache → reuse → 11th entry → list → delete selection → reopen; repeat during use | Latest 10 retained; verify treatment of unselected/in-use data; regeneration/errors reach an operable state |
 
 ### Repeated Use, Shutdown, and Distribution
@@ -139,7 +139,7 @@ Release acceptance requires both P0 and P1. Arrows indicate operation order.
 | UC-33 P0 | Run UC-24 3 times in one process, inserting cancellation/failure/other projects | History, selection, audio, jobs, errors belong to current project; 0 pending jobs/open output files after completion |
 | UC-34 P1 | F-06: load → play → seek → zoom → edit → save; 100 playback operations | Existing drawing criterion met; latest operation/UI agree; 0 PCM underruns/unhandled errors; record memory, handles, pending jobs |
 | UC-35 P0 | Exit while idle/transcribing/playing/saving/Renderer-unresponsive → restart | Follow exit confirmation choice; 0 remaining test-owned Electron/service processes; preserve existing unresponsive-shutdown limit of 3,000 ms |
-| UC-36 P0 | Extract all volumes of same candidate → install 3 models → UC-01/06/07/24/35 → inspect licenses | Normal launch on Windows 10/11; record input/model/candidate SHA-256, corresponding sources, licenses, excluded files, artifacts, 0 remaining processes |
+| UC-36 P0 | Extract all candidate volumes, then run UC-01, UC-06, UC-07, UC-24, and UC-35 and check the licenses | Record Windows 10 and 11 results, hashes, licenses, sources, and remaining process count |
 
 ## Transitions, Combinations, and Fault Injection
 
@@ -152,7 +152,7 @@ Parameterize the following transitions in addition to successful paths.
 | Playback | Stopped → preparing → playing → paused → resumed; cancel/seek/reselect while preparing; end → repeat | Intent, real events, start frame, notes, remaining timers |
 | Save/analysis | Request A → B → B response → A response, and A failure; insert project switch | Latest target/settings correspond to response |
 | Exhaustive combinations | 3 modes × 2 playback states × stems present/absent; all 9 mode transitions; 8 F-01 combinations | Enumerate executed and unexecuted combinations |
-| Real models | small/medium/large on CPU for direct/separated transcription; 3 models in both modes on CUDA-capable environment; Auto with/without CUDA | High accuracy for every combination; add fast profile for CPU/CUDA and 3 models. Missing models/resources are recorded as unexecuted |
+| Real models | Run Dettato in both modes with CPU, CUDA, and Auto as available | Record the completed combinations and unavailable hardware |
 | Other settings | All values and all two-factor combinations of meter, zoom, language, quantization resolution, input format | Attach generated combination table; explicit cases cover known regressions involving 3 or more factors |
 
 Control asynchronous order by holding/releasing responses. Use 0/100/1,000 ms delays and PCM supply delays exceeding the remaining buffer.

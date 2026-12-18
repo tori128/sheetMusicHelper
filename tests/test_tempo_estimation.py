@@ -11,15 +11,19 @@ from earcopy_service.models import Note
 from earcopy_service.tempo_estimation import TempoUnavailableError, estimate_tempo
 
 
-def test_tempo_uses_muscriptor_grid_and_retains_fractional_bpm(monkeypatch):
+@pytest.mark.parametrize('estimated_bpm, expected_bpm', [
+    (123.456, 123),
+    (124.5, 125),
+])
+def test_measure_phase_uses_rounded_bpm(monkeypatch, estimated_bpm, expected_bpm):
     monkeypatch.setattr(tempo_estimation, 'analyze_beats', lambda path: BeatGrid(
-        bpm=123.456, beats_per_bar=3, first_downbeat=8.2,
+        bpm=estimated_bpm, beats_per_bar=3, first_downbeat=8.2,
     ))
     result = estimate_tempo(Path('source.wav'), numerator=3, denominator=4)
-    assert result.bpm == 123.456
+    assert result.bpm == expected_bpm
     assert result.beats_per_bar == 3
     assert result.sample_rate == 16000
-    assert result.beat_offset_sec == pytest.approx(8.2 % (3 * 60 / 123.456))
+    assert result.beat_offset_sec == pytest.approx(8.2 % (3 * 60 / expected_bpm))
 
 
 @pytest.mark.parametrize('denominator', [2, 4, 8, 16])
@@ -31,12 +35,12 @@ def test_measure_phase_respects_requested_denominator(monkeypatch, denominator):
     assert result.beat_offset_sec == pytest.approx(3.2 % (0.5 * 3 * 4 / denominator))
 
 
-def test_nonsteady_beats_return_average_bpm_instead_of_rejecting_audio(monkeypatch):
+def test_nonsteady_beats_return_rounded_average_bpm(monkeypatch):
     monkeypatch.setattr(tempo_estimation, 'analyze_beats', lambda path: BeatGrid(
-        bpm=136.01, beats_per_bar=4, first_downbeat=0.62, steady=False,
+        bpm=136.6, beats_per_bar=4, first_downbeat=0.62, steady=False,
     ))
     result = estimate_tempo(Path('source.wav'), numerator=4, denominator=4)
-    assert result.bpm == 136.01
+    assert result.bpm == 137
     assert result.beat_offset_sec == 0.62
     assert result.beats_per_bar == 4
 
@@ -124,17 +128,18 @@ def test_analysis_passes_only_local_checkpoint_and_caches_results(tmp_path, monk
     model.write_bytes(b'model')
     monkeypatch.setattr(beat_analysis, 'beat_model_path', lambda: model)
     monkeypatch.setattr(beat_analysis, '_verify_model', lambda *args: None)
-    monkeypatch.setattr(beat_analysis, 'load_audio', lambda path, target_sr: 'wave')
+    import soundfile
+    monkeypatch.setattr(soundfile, "read", lambda *args, **kwargs: (np.ones((8, 2), dtype=np.float32), 16_000))
     calls = []
     grid = BeatGrid(bpm=120, beats_per_bar=4, first_downbeat=0.1)
     def detect(wave, sr, **kwargs):
-        calls.append((wave, sr, kwargs))
+        calls.append((wave.tolist(), sr, kwargs))
         return grid
     monkeypatch.setattr(beat_analysis, 'detect_beat_grid', detect)
     beat_analysis._analyze_audio.cache_clear()
     assert beat_analysis.analyze_beats(audio) is grid
     assert beat_analysis.analyze_beats(audio) is grid
-    assert calls == [('wave', 16000, {'checkpoint': str(model), 'device': 'cpu'})]
+    assert calls == [([1.0] * 8, 16000, {'checkpoint': str(model), 'device': 'cpu'})]
     audio.write_bytes(b'audio changed')
     beat_analysis.analyze_beats(audio)
     assert len(calls) == 2

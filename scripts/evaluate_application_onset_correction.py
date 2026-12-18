@@ -214,7 +214,11 @@ def main():
                 drumOnsetGuide=mode == 'separated', timingGuideNoteFilter=mode == 'separated',
                 velocityFromStemAmplitude=True,
             )
-            manager = jobs.TranscriptionJobManager()
+            from earcopy_service.backends import CpuMuscriptorBackend, CudaMuscriptorBackend
+
+            manager = jobs.TranscriptionJobManager(
+                backend_factories={"CPU": CpuMuscriptorBackend, "CUDA": CudaMuscriptorBackend}
+            )
             run_identity = {**identity, 'audioSha256': audio_sha, 'mode': mode}
             after = run_job(manager, request, True,
                 args.work_dir / f'{identifier}-{mode}-corrected.json', {**run_identity, 'correction': True})

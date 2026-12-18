@@ -16,13 +16,12 @@ from earcopy_service.backends import (
     BackendProgress,
 )
 from earcopy_service.jobs import TranscriptionJobManager
-from earcopy_service.model_profiles import ModelProfileStore
+from earcopy_service.model_profiles import ModelProfile
 from earcopy_service.models import Note, SourceAudio, Stem
 from earcopy_service.musicxml_export import MUSICXML_PREVIEW_MEASURE_LIMIT
 from earcopy_service.presets import PRESET_BY_KEY, create_project
 from earcopy_service.project_io import save_project
 from earcopy_service.stem_separation import configured_stem_cache_version, stem_model_status
-from tests.test_model_profiles import _write_model
 from earcopy_service.user_presets import UserPresetStore, UserPresetTrack
 
 
@@ -47,7 +46,7 @@ class ApiFakeBackend:
         on_event(
             BackendNoteStart(
                 event_index=1,
-                instrument_id=instruments[0],
+                instrument_id=instruments[0] if instruments else "acoustic_piano",
                 pitch=60,
                 start_sec=0.0,
             )
@@ -70,26 +69,23 @@ def test_health_does_not_require_token() -> None:
     assert response.json()["version"] == metadata["project"]["version"]
 
 
-def test_tempo_estimate_endpoint_passes_the_time_signature(
+def test_tempo_estimate_endpoint_returns_integer_bpm_and_requested_measure_phase(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
+    from muscriptor.utils.beats import BeatGrid
+
     source_path = tmp_path / "source.wav"
-    calls = {}
     monkeypatch.setattr(
         "earcopy_service.api.prepare_analysis_audio",
         lambda path, _cache: path,
     )
 
-    def estimate(path, *, numerator, denominator):
-        calls["arguments"] = (path, numerator, denominator)
-        return {
-            "bpm": 123.4,
-            "sampleRate": 22_050,
-            "beatOffsetSec": 0.42,
-        }
+    def analyze(path: Path) -> BeatGrid:
+        assert path == source_path
+        return BeatGrid(bpm=124.5, beats_per_bar=4, first_downbeat=8.2)
 
-    monkeypatch.setattr("earcopy_service.api.estimate_tempo", estimate)
+    monkeypatch.setattr("earcopy_service.tempo_estimation.analyze_beats", analyze)
     client = TestClient(create_app(session_token="secret"))
 
     response = client.post(
@@ -98,59 +94,15 @@ def test_tempo_estimate_endpoint_passes_the_time_signature(
         json={
             "path": str(source_path),
             "numerator": 3,
-            "denominator": 4,
+            "denominator": 8,
         },
     )
 
     assert response.status_code == 200
-    assert response.json()["beatOffsetSec"] == 0.42
-    assert calls["arguments"] == (source_path, 3, 4)
-
-
-def test_spectral_difference_endpoint_returns_beat_values(
-    tmp_path: Path,
-    monkeypatch,
-) -> None:
-    import numpy
-    import soundfile
-
-    sample_rate = 22_050
-    time = numpy.arange(sample_rate * 2) / sample_rate
-    source_audio = numpy.sin(2 * numpy.pi * 440 * time).astype(numpy.float32)
-    source_path = tmp_path / "source.wav"
-    synthesized_path = tmp_path / "synthesized.wav"
-    soundfile.write(source_path, source_audio, sample_rate, subtype="FLOAT")
-    soundfile.write(
-        synthesized_path,
-        source_audio * 0.2,
-        sample_rate,
-        subtype="FLOAT",
-    )
-    monkeypatch.setattr(
-        "earcopy_service.api.prepare_analysis_audio",
-        lambda path, _cache: path,
-    )
-    client = TestClient(create_app(session_token="secret"))
-
-    response = client.post(
-        "/api/v1/audio/spectral-difference",
-        headers={"Authorization": "Bearer secret"},
-        json={
-            "sourcePaths": [str(source_path)],
-            "synthesizedPath": str(synthesized_path),
-            "durationSec": 2,
-            "timelineOffsetSec": 0,
-            "bpm": 60,
-            "beatOffsetSec": 0,
-            "numerator": 4,
-            "denominator": 4,
-        },
-    )
-
-    assert response.status_code == 200
-    payload = response.json()
-    assert len(payload["intervals"]) == 2
-    assert payload["maximum"] < 0.001
+    estimate = response.json()
+    assert type(estimate["bpm"]) is int
+    assert estimate["bpm"] == 125
+    assert estimate["beatOffsetSec"] == pytest.approx(8.2 % 0.72)
 
 
 def test_stem_amplitude_velocity_endpoint_does_not_start_transcription(
@@ -494,6 +446,16 @@ def test_transcription_job_streams_sse(monkeypatch) -> None:
         backend_factory=ApiFakeBackend,
         audio_preparer=lambda path: path,
     )
+    monkeypatch.setattr(
+        "earcopy_service.api.dettato_model_profile",
+        lambda _root: ModelProfile(
+            id="aac1ad17-82f9-5e1f-9ccf-d03de49911fe",
+            profileName="Dettato 2.0.1",
+            modelPath=str(Path("model.safetensors").resolve()),
+            fileName="model.safetensors",
+            sha256="a" * 64,
+        ),
+    )
     client = TestClient(create_app(job_manager=manager))
 
     started = client.post(
@@ -501,6 +463,9 @@ def test_transcription_job_streams_sse(monkeypatch) -> None:
         json={
             "audioPath": "audio.wav",
             "modelPath": "model.safetensors",
+            "modelVariant": "dettato",
+            "dtype": "float32",
+            "instrumentSelectionMode": "automatic",
             "tracks": [
                 {
                     **track.model_dump(by_alias=True, mode="json"),
@@ -684,33 +649,10 @@ def test_app_startup_keeps_latest_ten_cache_entries_per_kind(
     assert current.exists()
 
 
-def test_models_can_register_different_local_variants(tmp_path) -> None:
-    small_path = _write_model(tmp_path / "small", "small")
-    store = ModelProfileStore(tmp_path / "profiles.json")
-    client = TestClient(create_app(model_store=store))
-
-    validation = client.post(
-        "/api/v1/models/validate",
-        json={"path": str(small_path)},
-    )
-    registered = client.post(
-        "/api/v1/models/register",
-        json={
-            "profileName": "軽量モデル",
-            "path": str(small_path),
-            "variant": "small",
-            "dtype": "float32",
-            "defaultBackend": "CPU",
-        },
-    )
-    listed = client.get("/api/v1/models")
-
-    assert validation.status_code == 200
-    assert validation.json()["estimatedMemoryBytes"] > validation.json()["sizeBytes"]
-    assert registered.status_code == 201
-    assert registered.json()["variant"] == "small"
-    assert listed.status_code == 200
-    assert listed.json()[0]["modelPath"] == str(small_path.resolve())
+def test_app_has_no_manual_transcription_model_registration_or_download():
+    client = TestClient(create_app())
+    for action in ("validate", "register", "download"):
+        assert client.post(f"/api/v1/models/{action}", json={}).status_code == 404
 
 
 def test_project_load_validates_and_returns_camel_case_document(tmp_path) -> None:

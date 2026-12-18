@@ -72,6 +72,23 @@ def test_prepare_analysis_audio_converts_and_reuses_cache(tmp_path) -> None:
     assert first.is_file()
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpegが必要です")
+@pytest.mark.parametrize("sample_rate", [8000, 48000, 96000])
+def test_prepare_analysis_audio_preserves_source_rate_in_separate_cache(
+    tmp_path, sample_rate: int
+) -> None:
+    source = tmp_path / "source.wav"
+    _write_wave(source, sample_rate=sample_rate)
+    cache = tmp_path / "cache"
+
+    playback = prepare_analysis_audio(source, cache)
+    transcription = prepare_analysis_audio(source, cache, preserve_sample_rate=True)
+
+    assert transcription != playback
+    assert inspect_audio(transcription).sample_rate == sample_rate
+    assert playback_audio_info(playback).sample_rate == 44_100
+
+
 def test_read_playback_audio_frames_preserves_source_and_frame_order(tmp_path) -> None:
     import numpy
     import soundfile

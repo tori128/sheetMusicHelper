@@ -16,26 +16,13 @@ This document defines the environment, commands, and acceptance criteria for cha
 ```powershell
 uv sync --extra dev
 uv run python scripts/download_beat_model.py
+uv run python scripts/download_dettato_models.py
 
 cd app
 npm ci
 ```
 
-Place model files used for local validation under `models/`. The three MuScriptor model weights remain outside Git and are built as self-extracting ZIP files separate from the Windows application package. The application downloads these packages, verifies their sizes and SHA-256 values, and extracts and registers them under `models/muscriptor/`. medium is the default model. Download locations and model verification values are managed in `src/earcopy_service/model-downloads.json`, which is also used by pre-release validation. The Windows application package excludes BS-RoFormer SW Fixed. When it is absent, the new-project screen displays its `Unknown` license status, distribution page, 699,412,152-byte size, destination, and SHA-256. After the user acknowledges the warning, the local Python service downloads the file into a temporary file and moves it to `models/bs-roformer/sw-fixed/` only after the size and SHA-256 match.
-
-```text
-models/
-├─ muscriptor/
-│  ├─ small/
-│  ├─ medium/
-│  └─ large/
-├─ beat-this/
-│  └─ final0.ckpt
-└─ bs-roformer/
-   └─ sw-fixed/
-```
-
-The Beat This! final0 beat model is downloaded to `models/beat-this/final0.ckpt`. The build verifies its 81,058,141-byte size and SHA-256, then bundles it under `resources/models/beat-this/` in the Windows application.
+The build verifies and bundles the four unmodified [Dettato 2.0.1](https://github.com/kobimusic/dettato/tree/v2.0.1) models and Beat This! final0 from `models/`. The Dettato URLs, sizes, and SHA-256 hashes are pinned in `src/earcopy_service/dettato-models.json`. Obtain BS-RoFormer SW Fixed separately. Its download dialog displays its license status, size, destination, and SHA-256.
 
 ## Repository Structure
 
@@ -71,6 +58,10 @@ Run `npm run install:local` to install an existing `app/release/win-unpacked/`
 build. Installation moves the runtime files out of this build output. Start the installed application
 using `EarCopyAssist.exe` at the repository root.
 
+### Validate the bundled models
+
+Run `uv run python scripts/download_dettato_models.py` to download missing files and verify all eight files. The package loads the four stages from `resources/models/dettato/`. Direct and separated transcription use automatic instrument detection.
+
 ## Runtime Architecture
 
 ```mermaid
@@ -80,7 +71,7 @@ flowchart LR
     C -->|Connection information from preload| B
     B --> D[Audio conversion and tempo analysis]
     B --> E[Source separation]
-    B --> F[MuScriptor transcription]
+    B --> F[Transcription]
     D --> G[Project]
     E --> F
     F --> G
@@ -122,11 +113,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File app/packaging/test-zip-self-
 CUDA transcription with an actual model:
 
 ```powershell
-uv run python scripts/smoke_transcribe.py `
-  --backend CUDA `
-  --dtype float16 `
-  --model models/muscriptor/small/model.safetensors `
-  --audio path/to/audio.wav
+uv run python scripts/smoke_transcribe.py --backend CUDA --audio path/to/audio.wav
 ```
 
 Source separation with an actual model:
@@ -157,7 +144,7 @@ The [beat analysis and onset correction comparison](MUSCRIPTOR_EVALUATION.en.md)
 - Project format 5 stores notes after common post-processing and before transcription-option processing for each transcription input, together with reference notes used for pitch false-positive reduction, in `transcription.inputResults`. Changing transcription options recalculates note selection from these stored values.
 - Analysis-audio, separated-audio, and transcription caches each retain the 10 most recently used entries. Reusing an entry updates its last-used time, and separated-audio entries from a different format version are deleted.
 - Shutdown regression tests require zero remaining `EarCopyAssist.exe` and `earcopy_service.exe` processes.
-- Confirm zero occurrences of model weights in the repository; model weights other than MuScriptor and verified Beat This! final0 in the package; user audio; `UserData`; private keys; tokens; Windows SIDs; phone numbers; and absolute user-directory paths.
+- Confirm zero occurrences of model weights in the repository; model weights outside the verified Dettato and Beat This! final0 allowlist in the package; user audio; `UserData`; private keys; tokens; Windows SIDs; phone numbers; and absolute user-directory paths.
 - Validation reports list each command, exit code, passed count, and failed count.
 
 ## Documentation Rules
@@ -175,7 +162,7 @@ Finally, inspect the diff and model exclusions.
 ```powershell
 git diff --check
 git ls-files models
-git check-ignore -v models/muscriptor/small/model.safetensors
+git check-ignore -v models/dettato/dettato/model.safetensors
 git check-ignore -v models/bs-roformer/sw-fixed/BS-Rofo-SW-Fixed.ckpt
 git check-ignore -v models/beat-this/final0.ckpt
 ```

@@ -60,14 +60,14 @@ const presets: PresetDefinition[] = [
   },
 ];
 const models: ModelProfile[] = [];
-const registeredModel: ModelProfile = {
-  id: "model-1",
-  profileName: "Large",
-  modelPath: "D:\\models\\muscriptor\\large\\model.safetensors",
+const dettatoModel: ModelProfile = {
+  id: "dettato-model",
+  profileName: "Dettato 2.0.1",
+  modelPath: "D:\\resources\\models\\dettato\\dettato\\model.safetensors",
   fileName: "model.safetensors",
   sha256: "a".repeat(64),
-  variant: "large",
-  dtype: "float16",
+  variant: "dettato",
+  dtype: "float32",
   defaultBackend: "Auto",
 };
 const backends: BackendCapability[] = [
@@ -102,165 +102,60 @@ function renderScreen(
       <NewProjectScreen
         client={{} as LocalApiClient}
         instruments={instruments}
-        presets={presets}
+
         models={availableModels}
         backends={backends}
         stemSeparation={capability}
-        onModelsChange={vi.fn()}
-        onPresetsChange={vi.fn()}
+
+
       />
     </LanguageProvider>,
   );
 }
 
 describe("NewProjectScreen stem separation", () => {
-  it("uses medium as the default even when large is first in the list", () => {
-    renderScreen({}, [registeredModel, { ...registeredModel, id: "medium-model", profileName: "Medium", variant: "medium" }]);
-    const selected = screen.getByRole("option", { name: "Medium · medium" }) as HTMLOptionElement;
-    expect(selected.selected).toBe(true);
-  });
-
-  it("downloads medium from the empty-model notice and selects the registered result", async () => {
-    const medium = { ...registeredModel, id: "medium-model", profileName: "Medium", variant: "medium" as const };
-    const downloadModel = vi.fn().mockResolvedValue(medium);
-    function DownloadScreen() {
-      const [availableModels, setAvailableModels] = useState<ModelProfile[]>([]);
-      const [client] = useState(() => ({
-        downloadModel,
-        get models() { return Promise.resolve([medium]); },
-        get modelDownloads() { return Promise.resolve([{ variant: "medium", downloadSizeBytes: 729275588, requiredSpaceBytes: 1957420186, installed: false }]); },
-      } as unknown as LocalApiClient));
-      return <NewProjectScreen client={client} instruments={instruments} presets={presets} models={availableModels}
-        backends={backends} stemSeparation={availableStemSeparation} onModelsChange={setAvailableModels} onPresetsChange={vi.fn()} />;
-    }
-    render(<DownloadScreen />);
-    fireEvent.click(screen.getByRole("button", { name: "mediumモデルを取得" }));
-    const download = await screen.findByRole("button", { name: "取得して使用" });
-    await waitFor(() => expect(download).toBeEnabled());
-    fireEvent.click(download);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "採譜モデルを取得" })).not.toBeInTheDocument());
-    expect(downloadModel).toHaveBeenCalledWith("medium", expect.any(Function));
-    expect((screen.getByRole("option", { name: "Medium · medium" }) as HTMLOptionElement).selected).toBe(true);
-    expect(screen.queryByText("採譜モデルがありません")).not.toBeInTheDocument();
-  });
-
-  it.each([true, false])("keeps selected audio usable when tempo detection succeeds=%s", async (detected) => {
+  it.each(["direct", "separated"] as const)("starts Dettato in %s mode with automatic instruments", async (mode) => {
+    const audioPath = "D:\\music\\song.wav";
     Object.defineProperty(window, "desktopApi", {
       configurable: true,
-      value: { selectAudioFile: vi.fn().mockResolvedValue("D:\\music\\song.wav") },
+      value: { selectAudioFile: vi.fn().mockResolvedValue(audioPath) },
     });
-    const estimateTempo = detected
-      ? vi.fn().mockResolvedValue({ bpm: 120, beatOffsetSec: 0.2, beatsPerBar: 3 })
-      : vi.fn().mockRejectedValue(new Error("一定のテンポを推定できませんでした"));
     const client = {
       inspectAudio: vi.fn().mockResolvedValue({
-        absolutePath: "D:\\music\\song.wav", sha256: "a".repeat(64),
-        durationSec: 30, sampleRate: 48000, channels: 2, codecName: "pcm_s16le",
+        absolutePath: audioPath, sha256: "a".repeat(64),
+        durationSec: 30, sampleRate: 8000, channels: 2, codecName: "pcm_s16le",
       }),
-      estimateTempo,
+      estimateTempo: vi.fn().mockResolvedValue({ bpm: 120, beatOffsetSec: 0, beatsPerBar: 4 }),
     } as unknown as LocalApiClient;
-    render(<NewProjectScreen client={client} instruments={instruments} presets={presets}
-      models={[registeredModel]} backends={backends} stemSeparation={availableStemSeparation}
-      onModelsChange={vi.fn()} onPresetsChange={vi.fn()} />);
+    render(<NewProjectScreen client={client} instruments={instruments}
+      models={[dettatoModel]} backends={backends} stemSeparation={availableStemSeparation} />);
+
+    const processingMode = screen.getByLabelText("処理モード");
+    expect(processingMode).toBeEnabled();
+    fireEvent.change(processingMode, { target: { value: mode } });
+    expect(processingMode).toHaveValue(mode);
+    expect(screen.queryByLabelText("採譜モデル")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /音源ファイルを選択/ }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "採譜を開始" })).toBeEnabled());
-    if (detected) {
-      expect(screen.getByLabelText("拍子の分子")).toHaveValue(3);
-      expect(estimateTempo).toHaveBeenLastCalledWith("D:\\music\\song.wav", 3, 4);
+    const start = screen.getByRole("button", { name: "採譜を開始" });
+    await waitFor(() => expect(start).toBeEnabled());
+    const drumRateNote = screen.queryByText("ドラム採譜は40 kHz以上の音源に対応します。");
+    if (mode === "direct") {
+      expect(drumRateNote).toBeInTheDocument();
     } else {
-      expect(screen.getByText("一定のテンポを推定できませんでした")).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText("BPM"), { target: { value: "110" } });
-      fireEvent.blur(screen.getByLabelText("BPM"));
+      expect(drumRateNote).not.toBeInTheDocument();
+      expect(screen.getByText("音源分離後の採譜方法", { selector: "summary" })).toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole("button", { name: "採譜を開始" }));
-    expect(projectStore.getSnapshot().project?.sourceAudio?.absolutePath).toBe("D:\\music\\song.wav");
-    expect(projectStore.getSnapshot().project?.tempo.bpm).toBe(detected ? 120 : 110);
-  });
+    fireEvent.click(start);
 
-  it("registers a selected model and updates the model list", async () => {
-    Object.defineProperty(window, "desktopApi", {
-      configurable: true,
-      value: {
-        selectModelFile: vi
-          .fn()
-          .mockResolvedValue("D:\\models\\muscriptor\\large\\model.safetensors"),
-      } as unknown as DesktopApi,
+    expect(projectStore.getSnapshot()).toMatchObject({
+      model: dettatoModel,
+      transcriptionMode: mode,
+      transcriptionProfile: "high_accuracy",
+      separatedSettings: { drumOnsetGuide: false },
+      instrumentSelectionMode: "automatic",
+      presetId: null,
+      project: { tracks: [] },
     });
-    const registerModel = vi.fn().mockResolvedValue(registeredModel);
-    const loadModels = vi.fn().mockResolvedValue([registeredModel]);
-
-    function ModelRegistrationScreen() {
-      const [availableModels, setAvailableModels] = useState<ModelProfile[]>([]);
-      return (
-        <NewProjectScreen
-          client={{
-            registerModel,
-            get models() {
-              return loadModels();
-            },
-          } as unknown as LocalApiClient}
-          instruments={instruments}
-          presets={presets}
-          models={availableModels}
-          backends={backends}
-          stemSeparation={availableStemSeparation}
-          onModelsChange={setAvailableModels}
-          onPresetsChange={vi.fn()}
-        />
-      );
-    }
-
-    render(<ModelRegistrationScreen />);
-    fireEvent.click(screen.getByText("ファイルから追加"));
-
-    await waitFor(() =>
-      expect(registerModel).toHaveBeenCalledWith(
-        "D:\\models\\muscriptor\\large\\model.safetensors",
-        "MuScriptor large",
-      ),
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("option", { name: "Large · large" }),
-      ).toBeVisible(),
-    );
-    expect(loadModels).toHaveBeenCalledOnce();
-  });
-
-  it("updates the model list after models are placed beside the application", async () => {
-    const loadModels = vi.fn().mockResolvedValue([registeredModel]);
-
-    function ModelRefreshScreen() {
-      const [availableModels, setAvailableModels] = useState<ModelProfile[]>([]);
-      return (
-        <NewProjectScreen
-          client={{
-            get models() {
-              return loadModels();
-            },
-          } as unknown as LocalApiClient}
-          instruments={instruments}
-          presets={presets}
-          models={availableModels}
-          backends={backends}
-          stemSeparation={availableStemSeparation}
-          onModelsChange={setAvailableModels}
-          onPresetsChange={vi.fn()}
-        />
-      );
-    }
-
-    render(<ModelRefreshScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "モデル一覧を更新" }),
-    );
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole("option", { name: "Large · large" }),
-      ).toBeVisible(),
-    );
-    expect(loadModels).toHaveBeenCalledOnce();
   });
 
   it("changes the new-project screen language", () => {
@@ -280,7 +175,7 @@ describe("NewProjectScreen stem separation", () => {
       <NewProjectScreen
         client={{} as LocalApiClient}
         instruments={instruments}
-        presets={presets}
+
         models={models}
         backends={backends}
         stemSeparation={availableStemSeparation}
@@ -297,22 +192,14 @@ describe("NewProjectScreen stem separation", () => {
           bpm: 137.5,
           beatOffsetSec: 0.24,
         }}
-        onModelsChange={vi.fn()}
-        onPresetsChange={vi.fn()}
+
+
       />,
     );
 
     expect(screen.getByText("previous-song")).toBeVisible();
     expect(screen.getByLabelText("プロジェクト名")).toHaveValue("前回の曲");
     expect(screen.getByLabelText("BPM")).toHaveValue(137.5);
-  });
-
-  it("defaults to high-accuracy transcription and offers fast transcription", () => {
-    renderScreen({});
-
-    expect(screen.getByLabelText("採譜モード")).toHaveValue("high_accuracy");
-    expect(screen.getByRole("option", { name: "高精度" })).toBeEnabled();
-    expect(screen.getByRole("option", { name: "高速" })).toBeEnabled();
   });
 
   it("updates the measure position after a time-signature change", async () => {
@@ -325,8 +212,8 @@ describe("NewProjectScreen stem separation", () => {
       <NewProjectScreen
         client={{ estimateTempo } as unknown as LocalApiClient}
         instruments={instruments}
-        presets={presets}
-        models={[registeredModel]}
+
+        models={[dettatoModel]}
         backends={backends}
         stemSeparation={availableStemSeparation}
         initialSourceSelection={{
@@ -342,8 +229,8 @@ describe("NewProjectScreen stem separation", () => {
           bpm: 137.5,
           beatOffsetSec: 0.24,
         }}
-        onModelsChange={vi.fn()}
-        onPresetsChange={vi.fn()}
+
+
       />,
     );
 
@@ -380,54 +267,6 @@ describe("NewProjectScreen stem separation", () => {
     });
   });
 
-  it("stores the selected fast transcription mode in the new project", async () => {
-    Object.defineProperty(window, "desktopApi", {
-      configurable: true,
-      value: {
-        selectAudioFile: vi.fn().mockResolvedValue("D:\\music\\song.wav"),
-      } as unknown as DesktopApi,
-    });
-    const estimateTempo = vi.fn().mockResolvedValue({
-      bpm: 120,
-      beatOffsetSec: 0,
-    });
-    const client = {
-      inspectAudio: vi.fn().mockResolvedValue({
-        absolutePath: "D:\\music\\song.wav",
-        sha256: "b".repeat(64),
-        durationSec: 30,
-        sampleRate: 48000,
-        channels: 2,
-        codecName: "pcm_s16le",
-      }),
-      estimateTempo,
-    } as unknown as LocalApiClient;
-    render(
-      <NewProjectScreen
-        client={client}
-        instruments={instruments}
-        presets={presets}
-        models={[registeredModel]}
-        backends={backends}
-        stemSeparation={availableStemSeparation}
-        onModelsChange={vi.fn()}
-        onPresetsChange={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /音源ファイルを選択/ }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /採譜を開始/ })).toBeEnabled(),
-    );
-    expect(estimateTempo).toHaveBeenCalledWith("D:\\music\\song.wav", 4, 4);
-    fireEvent.change(screen.getByLabelText("採譜モード"), {
-      target: { value: "fast" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /採譜を開始/ }));
-
-    expect(projectStore.getSnapshot().transcriptionProfile).toBe("fast");
-  });
-
   it("opens a saved project without reading its source audio file", async () => {
     projectStore.createProject({
       name: "保存済みプロジェクト",
@@ -462,12 +301,12 @@ describe("NewProjectScreen stem separation", () => {
       <NewProjectScreen
         client={{ loadProject, estimateTempo } as unknown as LocalApiClient}
         instruments={instruments}
-        presets={presets}
+
         models={models}
         backends={backends}
         stemSeparation={availableStemSeparation}
-        onModelsChange={vi.fn()}
-        onPresetsChange={vi.fn()}
+
+
       />,
     );
 
@@ -487,193 +326,15 @@ describe("NewProjectScreen stem separation", () => {
     ).toBe(42);
   });
 
-  it("offers automatic instrument estimation alongside fixed presets", () => {
-    renderScreen(
-      {
-        available: true,
-        modelDirectory: "D:\\models\\bs-roformer\\sw-fixed",
-        reason: "",
-      },
-      [registeredModel],
-    );
-
-    const automatic = screen.getByRole("option", { name: "自動推定" });
-    expect(automatic).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: /楽器の決め方/ }), {
-      target: { value: automatic.getAttribute("value") },
-    });
-    expect(screen.getByRole("button", { name: "編集" })).toBeDisabled();
-  });
-
-  it("deletes a selected user preset and selects the first remaining preset", async () => {
-    const userPreset: PresetDefinition = {
-      ...presets[0],
-      id: "user-preset-id",
-      key: "user:user-preset-id",
-      name: "ユーザー設定",
-    };
-    const deletePreset = vi.fn().mockResolvedValue({ deleted: true });
-    const onPresetsChange = vi.fn();
-    function PresetDeletionHarness() {
-      const [currentPresets, setCurrentPresets] = useState([
-        presets[0],
-        userPreset,
-      ]);
-      return (
-        <NewProjectScreen
-          client={{ deletePreset } as unknown as LocalApiClient}
-          instruments={instruments}
-          presets={currentPresets}
-          models={models}
-          backends={backends}
-          stemSeparation={availableStemSeparation}
-          onModelsChange={vi.fn()}
-          onPresetsChange={(nextPresets) => {
-            onPresetsChange(nextPresets);
-            setCurrentPresets(nextPresets);
-          }}
-        />
-      );
-    }
-    render(
-      <PresetDeletionHarness />,
-    );
-
-    fireEvent.change(screen.getByRole("combobox", { name: /楽器の決め方/ }), {
-      target: { value: userPreset.id },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "削除" }));
-    const confirmation = screen.getByRole("dialog", {
-      name: "プリセット削除の確認",
-    });
-    expect(confirmation).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "プリセットを削除" }),
-    );
-
-    await waitFor(() => expect(deletePreset).toHaveBeenCalledWith(userPreset.id));
-    expect(onPresetsChange).toHaveBeenCalledWith([presets[0]]);
-    expect(
-      screen.queryByRole("dialog", { name: "プリセット削除の確認" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: /楽器の決め方/ })).toHaveValue(
-      presets[0].id,
-    );
-    expect(
-      screen.getByRole("combobox", { name: /楽器の決め方/ }),
-    ).not.toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "編集" }));
-    expect(
-      screen.getByRole("dialog", { name: "プリセット編集" }),
-    ).toBeInTheDocument();
-  });
-
-  it("does not allow built-in presets to be deleted", () => {
-    renderScreen({ available: true, modelDirectory: "", reason: "" });
-
-    expect(screen.getByRole("button", { name: "削除" })).toBeDisabled();
-  });
-
-  it("replaces the selected user preset after overwrite", async () => {
-    const userPreset: PresetDefinition = {
-      ...presets[0],
-      id: "user-preset-id",
-      key: "user:user-preset-id",
-      name: "ユーザー設定",
-    };
-    const overwrittenPreset: PresetDefinition = {
-      ...userPreset,
-      tracks: [
-        {
-          ...userPreset.tracks[0],
-          displayName: "Keys",
-          gmProgram: 0,
-        },
-      ],
-    };
-    const overwritePreset = vi.fn().mockResolvedValue(overwrittenPreset);
-    const onPresetsChange = vi.fn();
-    render(
-      <NewProjectScreen
-        client={{ overwritePreset } as unknown as LocalApiClient}
-        instruments={instruments}
-        presets={[userPreset]}
-        models={models}
-        backends={backends}
-        stemSeparation={availableStemSeparation}
-        onModelsChange={vi.fn()}
-        onPresetsChange={onPresetsChange}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "編集" }));
-    fireEvent.change(screen.getByLabelText("トラック名"), {
-      target: { value: "Keys" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "上書き保存" }));
-
-    await waitFor(() =>
-      expect(overwritePreset).toHaveBeenCalledWith(
-        userPreset.id,
-        userPreset.name,
-        overwrittenPreset.tracks,
-      ),
-    );
-    expect(onPresetsChange).toHaveBeenCalledWith([overwrittenPreset]);
-    expect(
-      screen.queryByRole("dialog", { name: "プリセット編集" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("restores preset controls when deletion fails", async () => {
-    const userPreset: PresetDefinition = {
-      ...presets[0],
-      id: "user-preset-id",
-      key: "user:user-preset-id",
-      name: "ユーザー設定",
-    };
-    const deletePreset = vi.fn().mockRejectedValue(new Error("削除失敗"));
-    render(
-      <NewProjectScreen
-        client={{ deletePreset } as unknown as LocalApiClient}
-        instruments={instruments}
-        presets={[presets[0], userPreset]}
-        models={models}
-        backends={backends}
-        stemSeparation={availableStemSeparation}
-        onModelsChange={vi.fn()}
-        onPresetsChange={vi.fn()}
-      />,
-    );
-
-    const presetSelector = screen.getByRole("combobox", {
-      name: /楽器の決め方/,
-    });
-    fireEvent.change(presetSelector, { target: { value: userPreset.id } });
-    fireEvent.click(screen.getByRole("button", { name: "削除" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "プリセットを削除" }),
-    );
-
-    expect(await screen.findByText("削除失敗")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("dialog", { name: "プリセット削除の確認" }),
-    ).not.toBeInTheDocument();
-    expect(presetSelector).not.toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "編集" }));
-    expect(
-      screen.getByRole("dialog", { name: "プリセット編集" }),
-    ).toBeInTheDocument();
-  });
-
-  it("requires a registered model for automatic instrument estimation", () => {
+  it("reports a missing bundled Dettato model and disables transcription", () => {
     renderScreen({
       available: true,
       modelDirectory: "D:\\models\\bs-roformer\\sw-fixed",
       reason: "",
     });
 
-    expect(screen.getByRole("option", { name: "自動推定" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("同梱のDettatoモデルを読み込めません");
+    expect(screen.getByRole("button", { name: "採譜を開始" })).toBeDisabled();
   });
 
   it("uses the validated transcription method without an expert search setting", () => {
@@ -712,7 +373,10 @@ describe("NewProjectScreen stem separation", () => {
     ).toBeEnabled();
   });
 
-  it("downloads the acknowledged model and selects source-separated mode", async () => {
+  it.each([
+    { name: "no transcription model", availableModels: models },
+    { name: "Dettato", availableModels: [dettatoModel] },
+  ])("downloads the acknowledged model and selects source-separated mode with $name", async ({ availableModels }) => {
     const missing: StemSeparationCapability = {
       ...availableStemSeparation,
       available: false,
@@ -728,18 +392,19 @@ describe("NewProjectScreen stem separation", () => {
         <NewProjectScreen
           client={{ downloadStemSeparationModel } as unknown as LocalApiClient}
           instruments={instruments}
-          presets={presets}
-          models={models}
+
+          models={availableModels}
           backends={backends}
           stemSeparation={capability}
-          onModelsChange={vi.fn()}
-          onPresetsChange={vi.fn()}
+
+
           onStemSeparationChange={setCapability}
         />
       );
     }
 
     render(<DownloadScreen />);
+    expect(screen.getByRole("option", { name: "音源分離してから採譜" })).toBeDisabled();
     fireEvent.click(
       screen.getByRole("button", { name: "警告を確認してダウンロード" }),
     );
@@ -788,9 +453,10 @@ describe("NewProjectScreen stem separation", () => {
     expect(details).toBeInTheDocument();
     expect(details.closest("details")).toHaveAttribute("open");
     expect(screen.queryByLabelText(/分離成分別採譜/)).not.toBeInTheDocument();
-    expect(
-      screen.getByLabelText(/音源分離後の発音開始時刻の誤差を低減する/),
-    ).toBeChecked();
+    const drumGuide = screen.getByLabelText(/音源分離後の発音開始時刻の誤差を低減する/);
+    expect(drumGuide).not.toBeChecked();
+    fireEvent.click(drumGuide);
+    expect(drumGuide).toBeChecked();
     expect(
       screen.getByText(
         "Bass、Piano、Guitar、Vocal、Otherの分離後音源へドラム成分を20%加えて採譜します",

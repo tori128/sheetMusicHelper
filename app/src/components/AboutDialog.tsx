@@ -63,7 +63,7 @@ export function AboutDialog({ models, onClose }: AboutDialogProps) {
             <dd>{about?.appVersion ?? "確認中…"}</dd>
           </div>
           <div>
-            <dt>MuScriptor</dt>
+            <dt>Dettato</dt>
             <dd>{about?.engineVersion ?? "確認中…"}</dd>
           </div>
           <div>
@@ -72,10 +72,10 @@ export function AboutDialog({ models, onClose }: AboutDialogProps) {
           </div>
         </dl>
 
-        <h3>登録モデル</h3>
+        <h3>採譜モデル</h3>
         <div className="about-models">
           {models.length === 0 ? (
-            <p>登録なし</p>
+            <p>同梱モデルを読み込めません</p>
           ) : (
             <table>
               <thead>
@@ -92,7 +92,7 @@ export function AboutDialog({ models, onClose }: AboutDialogProps) {
                     <td data-localize="false">{model.profileName}</td>
                     <td>{model.variant}</td>
                     <td title={model.sha256}>{model.sha256}</td>
-                    <td>CC BY-NC 4.0</td>
+                    <td>Apache-2.0</td>
                   </tr>
                 ))}
               </tbody>

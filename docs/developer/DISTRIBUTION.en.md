@@ -33,12 +33,7 @@ The recommended model is BS-RoFormer SW Fixed. The Music-Source-Separation-Train
 - SHA-256:
   `24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e`
 
-Pre-release validation checks the size, SHA-256, and configuration of the MuScriptor small, medium, and large weight and configuration files in the self-extracting model ZIP files.
-
-The distribution decisions are as follows.
-
-- BS-RoFormer SW Fixed: downloaded after the in-application warning is acknowledged and excluded from the Windows application package.
-- MuScriptor small, medium, and large: distributed without modification as self-extracting ZIP files on the same GitHub Release because CC BY-NC 4.0 permits reproduction and sharing for non-commercial purposes.
+Verify the bundled Dettato and Beat This! files described below. Users obtain the source-separation model through the application's download dialog.
 
 ### Beat Analysis Model
 
@@ -82,16 +77,11 @@ The publisher performs the following steps.
 
 This method publishes complete source for the LGPL components beside the binaries. Preserve access to the corresponding source for the distributed version.
 
-### MuScriptor Models
+### Dettato models
 
-Distribute the unmodified MuScriptor small, medium, and large weights as self-extracting ZIP files. During normal use, the application downloads and verifies them and saves the files under `models/muscriptor/<variant>/model.safetensors`. The source Release and verification values for the packages and models are managed in `src/earcopy_service/model-downloads.json`. For an offline installation, select the parent folder containing the Windows package as the extraction folder for each self-extracting model ZIP. Public documents and the startup confirmation screen state the following facts.
-
-- The models are restricted to non-commercial use.
-- EarCopy Assist terms and model terms are separate.
-- The creators are Kyutai and Mirelo.
-- State the CC BY-NC 4.0 URI, warranty disclaimer, source page for each model, and absence of modifications.
-- State the additional official-model-page terms covering submitted music, generated content, compliance with law, warranty, and indemnification.
-- State that users must hold the required rights or permissions for submitted music.
+Ship the four Dettato 2.0.1 weights and their four configurations in `resources/models/dettato/`. The published code and weights are Apache-2.0.
+The build downloads files pinned in `src/earcopy_service/dettato-models.json` with `scripts/download_dettato_models.py`. Use `scripts/verify_bundled_models.py` to verify the staging directory and release ZIP.
+Keep the upstream `LICENSE` and `NOTICE` and the source list `MODEL_SOURCES.txt` under `resources/licenses/Dettato/`.
 
 ### Dependency Updates
 
@@ -104,7 +94,7 @@ This checklist and the third-party notices state the versions used by EarCopy As
 
 ### Other Bundled Materials
 
-- Retain MuScriptor `LICENSE`, `README.md`, and `MODEL_NOTICE.txt`. Display Copyright (c) 2026 Kyutai x Mirelo for the code; the source, including the official Web UI; the MIT License; model creators; CC BY-NC 4.0; all three model sources; absence of modifications; and warranty disclaimer.
+- Retain the MIT license and attribution for the beat-grid utilities under `resources/licenses/Beat_Grid/`.
 - Retain MuseScore General `LICENSE.md`, `README.md`, `SAMPLE_SOURCES.csv`, `VERSION`, and `SOURCE.md`. Confirm that the SoundFont SHA-256 is `5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafbef20b6fa3`.
 - Retain the Apache-2.0 text for SpessaSynth.
 - Retain `LICENSE`, `COPYING`, and `NOTICE` files from Python packages.
@@ -129,7 +119,7 @@ Run the `Windows Release` workflow described below to create distribution assets
 - `RELEASE_NOTES.md`
 - `SHA256SUMS.txt`
 
-Each Release asset must be below 2 GiB. Attach every split Windows volume, the self-extracting ZIP, and the LGPL corresponding-source ZIP to the same Release. Attach the three MuScriptor models as separate self-extracting ZIP files to the same Release, and verify each model weight and `config.json` file.
+Each Release asset must be below 2 GiB. Attach every split Windows volume, the self-extracting ZIP, and the LGPL corresponding-source ZIP to the same Release.
 
 `package:release` fails when tracked files contain uncommitted changes. The `BUILD_INFO.txt` in the Windows ZIP embedded in the self-extracting ZIP and the release notes record the 40-character source commit. `verify:release` revalidates ZIP-volume numbering, the self-extracting ZIP, reconstruction, SHA-256 for each asset, the 2 GiB limit, path layout, required files, absence of model weights and `UserData`, corresponding source, and the source commit.
 
@@ -139,26 +129,9 @@ The standard `.github/workflows/ci.yml` runs tests that require no model weights
 
 #### Packaging with GitHub Actions
 
-`.github/workflows/windows-release.yml` accepts manual dispatch only and uses the GitHub `windows-release` environment. The Windows application package is built on a standard GitHub-hosted Windows runner. Before dispatch, create temporary source archives from the verified local MuScriptor models with `scripts/prepare_muscriptor_release_sources.ps1`, then upload them to the non-public Release for the target tag. The workflow removes those temporary source archives before publishing the Release.
+`.github/workflows/windows-release.yml` accepts manual dispatch and uses the `windows-release` environment on a standard GitHub-hosted Windows runner. The build downloads and verifies Dettato and Beat This! before packaging.
 
-Its first job downloads and extracts the temporary source archives, then validates the size, SHA-256, and configuration of the following six files. A validation failure prevents the Windows application build from starting.
-
-```text
-models/muscriptor/
-├─ small/
-│  ├─ model.safetensors
-│  └─ config.json
-├─ medium/
-│  ├─ model.safetensors
-│  └─ config.json
-└─ large/
-   ├─ model.safetensors
-   └─ config.json
-```
-
-The six model files total 7,105,675,208 bytes. The workflow stores each validated model directory in GitHub Actions Cache. Later jobs restore one model at a time from that cache and create self-extracting ZIP model assets that meet GitHub Release's 2 GiB per-file limit. The Windows application package contains no model weights.
-
-GitHub Actions configures Node.js 24, Python 3.11, uv, and MSYS2 MINGW64. The workflow passes the actual MSYS2 installation directory to FFmpeg and libsndfile builds as `EARCOPY_MSYS2_ROOT`.
+The workflow configures Node.js 24, Python 3.11, uv, and MSYS2 MINGW64. It passes the MSYS2 installation path to the FFmpeg and libsndfile builds as `EARCOPY_MSYS2_ROOT`.
 
 #### Starting CI
 
@@ -195,11 +168,11 @@ gh run list --workflow windows-release.yml
 gh run watch <run-id> --exit-status
 ```
 
-A successful run creates a draft release for the requested tag. The initial draft contains verified model inputs. The workflow runs tests, type checks, model validation, FFmpeg and libsndfile builds, Electron packaging, packaged smoke tests, and distribution archive validation. It downloads every final attachment again and checks SHA-256, the `github-actions[bot]` uploader, source commit, and CI run ID. A failed run deletes the draft for that run's source commit.
+A successful run creates a draft release for the requested tag. The workflow runs tests, type checks, model validation, FFmpeg and libsndfile builds, Electron packaging, packaged smoke tests, and distribution archive validation. It downloads every final attachment again and checks SHA-256, the `github-actions[bot]` uploader, source commit, and CI run ID. A failed run deletes the draft for that run's source commit.
 
-The draft contains all Windows volumes, self-extracting archives, corresponding source, model archives, release notes, and checksums. JSON reports are saved as Actions artifacts. The publisher checks CI success, `release-validation/ci-provenance.json`, draft release notes, and clean-Windows acceptance results before publishing the verified draft in the GitHub interface.
+The draft contains all Windows volumes, self-extracting archives, corresponding source, release notes, and checksums. JSON reports are saved as Actions artifacts. The publisher checks CI success, `release-validation/ci-provenance.json`, draft release notes, and clean-Windows acceptance results before publishing the verified draft in the GitHub interface.
 
-Privacy inspection covers every ZIP entry, compressed PyInstaller Python code and string constants, the standard-library ZIP, Electron ASAR contents, and self-extractor code. Installation-origin `direct_url.json` is excluded from collection; the application's distribution metadata contains the `METADATA` needed for runtime version lookup. Reports contain categories and hashed file identifiers. Each MuScriptor package contains exactly its canonical model and configuration, with their sizes and SHA-256 verified.
+Privacy inspection covers every ZIP entry, compressed PyInstaller Python code and string constants, the standard-library ZIP, Electron ASAR contents, and self-extractor code. Installation-origin `direct_url.json` is excluded from collection; the application's distribution metadata contains the `METADATA` needed for runtime version lookup. Reports contain categories and hashed file identifiers.
 
 Before publication, place the complete distribution directory on a clean Windows environment and launch `EarCopyAssist.exe`. Verify startup terms, registration of all three models, transcription, source separation, MIDI and MusicXML export, and the license display.
 
@@ -209,7 +182,7 @@ Creating a clean environment can affect host settings and cost. State the enviro
 
 1. Download every Windows `.zNN` volume, the `.exe`, the corresponding-source ZIP, and `SHA256SUMS.txt` from the GitHub Release, and verify every SHA-256 value.
 2. Place every volume and the `.exe` in one directory, run the `.exe`, and confirm extraction to one `EarCopyAssist-<version>-win-x64` directory.
-3. Launch the application and confirm that the embedded service remains stopped before accepting the MuScriptor terms and that small, medium, and large appear after acceptance.
+3. Launch the application and confirm that direct transcription is available with the bundled Dettato models.
 4. On the new-project screen, confirm the BS-RoFormer SW Fixed `Unknown` license status, distribution page, 699412152-byte size, destination, and SHA-256. Select the acknowledgement, download the model, and confirm that source-separated transcription becomes available.
 5. Using a 30-second audio file with cleared rights, run direct transcription and transcription after source separation. In each process, verify progress, cancellation, editing after cancellation, and chord analysis.
 6. Select each playback mode in sequence. Confirm that Source mutes transcription tracks, Transcription mutes the source and separated components, and L/R comparison clears every Mute and Solo state on both sides.

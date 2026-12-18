@@ -24,11 +24,11 @@ from .backends import (
     BackendNoteEnd,
     BackendNoteStart,
     BackendProgress,
-    CpuMuscriptorBackend,
-    CudaMuscriptorBackend,
     MUSCRIPTOR_CHUNK_DURATION_SEC,
     TranscriptionBackend,
 )
+from .backends.dettato import DettatoBackend
+from .dettato_models import DETTATO_CACHE_VERSION, DETTATO_VERSION
 from .diagnostics import log_backend_event
 from .instrument_routing import (
     InstrumentTrackRegistry,
@@ -37,7 +37,7 @@ from .instrument_routing import (
     transcription_candidate_ids,
 )
 from .models import Note, Stem, Track, TranscriptionPass
-from .model_validation import ModelVariant
+from .model_profiles import TranscriptionModelVariant
 from .note_processing import (
     NoteEndEvent,
     NoteEventAssembler,
@@ -66,6 +66,7 @@ from .transcription_inputs import (
 from .transcription_cache import TranscriptionResultCache
 from .transcription_postprocessing import postprocess_transcription_notes
 from .transcription_profiles import (
+    HIGH_ACCURACY_INFERENCE_SETTINGS,
     TranscriptionProfile,
     inference_settings_for_profile,
 )
@@ -105,7 +106,7 @@ class TranscriptionJobRequest(BaseModel):
     dtype: Literal["float32", "float16"] = "float16"
     backend: Literal["Auto", "CPU", "CUDA"] = "Auto"
     mode: Literal["direct", "separated"] = "direct"
-    model_variant: ModelVariant = Field(default="large", alias="modelVariant")
+    model_variant: TranscriptionModelVariant = Field(default="large", alias="modelVariant")
     transcription_profile: TranscriptionProfile = Field(
         default="high_accuracy",
         alias="transcriptionProfile",
@@ -139,6 +140,13 @@ class TranscriptionJobRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_tracks_for_selection_mode(self) -> TranscriptionJobRequest:
+        if self.model_variant == "dettato" and self.dtype != "float32":
+            raise ValueError("Dettatoの推論精度はfloat32です")
+        if self.model_variant == "dettato" and (
+            self.instrument_selection_mode != "automatic"
+            or self.transcription_profile != "high_accuracy"
+        ):
+            raise ValueError("Dettatoの設定は楽器の自動推定と高精度です")
         if self.instrument_selection_mode == "fixed" and not self.tracks:
             raise ValueError("fixed instrument selection requires tracks")
         if (
@@ -249,10 +257,10 @@ class TranscriptionJobManager:
             self._backend_factories = {"CPU": backend_factory}
         else:
             self._backend_factories = {
-                "CPU": CpuMuscriptorBackend,
-                "CUDA": CudaMuscriptorBackend,
+                "CPU": lambda: DettatoBackend("cpu"),
+                "CUDA": lambda: DettatoBackend("cuda"),
             }
-        self._audio_preparer = audio_preparer or self._prepare_audio
+        self._audio_preparer = audio_preparer
         self._stem_separator = stem_separator or separate_sources
         self._stem_mixer = stem_mixer or mix_stems_for_transcription
         self._weighted_stem_mixer = weighted_stem_mixer or (
@@ -294,7 +302,9 @@ class TranscriptionJobManager:
 
     def backend_capabilities(self) -> list[dict[str, str | bool]]:
         capabilities = {
-            backend_id: self._probe_backend(backend_id)
+            backend_id: self._probe_backend(
+                backend_id, self._backend_factories.get(backend_id)
+            )
             for backend_id in ("CUDA", "CPU")
         }
         selected = next(
@@ -332,8 +342,11 @@ class TranscriptionJobManager:
             )
         return result
 
-    def _probe_backend(self, backend_id: str) -> BackendCapabilities:
-        factory = self._backend_factories.get(backend_id)
+    @staticmethod
+    def _probe_backend(
+        backend_id: str,
+        factory: Callable[[], TranscriptionBackend] | None,
+    ) -> BackendCapabilities:
         if factory is None:
             return BackendCapabilities(
                 name=backend_id,
@@ -361,24 +374,29 @@ class TranscriptionJobManager:
             )
 
     def _resolve_backend(
-        self, requested: Literal["Auto", "CPU", "CUDA"]
+        self,
+        requested: Literal["Auto", "CPU", "CUDA"],
     ) -> tuple[str, TranscriptionBackend]:
+        factories = self._backend_factories
         candidates = ("CUDA", "CPU") if requested == "Auto" else (requested,)
         reasons: list[str] = []
         for backend_id in candidates:
-            capability = self._probe_backend(backend_id)
+            capability = self._probe_backend(backend_id, factories.get(backend_id))
             if capability.available:
-                factory = self._backend_factories[backend_id]
-                return backend_id, factory()
+                return backend_id, factories[backend_id]()
             reasons.append(
                 f"{backend_id}: {capability.unavailable_reason or '利用できません'}"
             )
         raise RuntimeError(" / ".join(reasons))
 
     @staticmethod
-    def _prepare_audio(source: Path) -> Path:
+    def _prepare_audio(source: Path, *, preserve_sample_rate: bool = False) -> Path:
         user_data = Path(os.getenv("EARCOPY_USER_DATA", "UserData"))
-        return prepare_analysis_audio(source, user_data / "cache" / "audio")
+        return prepare_analysis_audio(
+            source,
+            user_data / "cache" / "audio",
+            preserve_sample_rate=preserve_sample_rate,
+        )
 
     @staticmethod
     def _stem_cache_directory(source: Path) -> Path:
@@ -593,12 +611,14 @@ class TranscriptionJobManager:
             return on_event
 
         try:
+            model_variant = job.request.model_variant
+            is_dettato = model_variant == "dettato"
             resolved_backend, backend = self._resolve_backend(
                 job.request.backend
             )
             model_dtype = (
                 job.request.dtype
-                if resolved_backend == "CUDA"
+                if resolved_backend == "CUDA" and not is_dettato
                 else "float32"
             )
             log_backend_event(
@@ -611,7 +631,15 @@ class TranscriptionJobManager:
             if job.cancel_requested.is_set():
                 raise _Cancelled
             self._set_status(job, "preparing_audio")
-            analysis_audio = self._audio_preparer(Path(job.request.audio_path))
+            source_audio = Path(job.request.audio_path)
+            analysis_audio = (
+                self._audio_preparer(source_audio)
+                if self._audio_preparer is not None
+                else self._prepare_audio(
+                    source_audio,
+                    preserve_sample_rate=is_dettato and job.request.mode == "direct",
+                )
+            )
             if job.cancel_requested.is_set():
                 raise _Cancelled
             beat_grid = analyze_beats(analysis_audio)
@@ -708,10 +736,14 @@ class TranscriptionJobManager:
             if job.cancel_requested.is_set():
                 raise _Cancelled
             model_path = Path(job.request.model_path)
-            inference_settings = inference_settings_for_profile(
-                job.request.transcription_profile,
-                job.request.model_variant,
-                "CUDA" if resolved_backend == "CUDA" else "CPU",
+            inference_settings = (
+                HIGH_ACCURACY_INFERENCE_SETTINGS
+                if model_variant == "dettato"
+                else inference_settings_for_profile(
+                    job.request.transcription_profile,
+                    model_variant,
+                    "CUDA" if resolved_backend == "CUDA" else "CPU",
+                )
             )
             backend_loaded = False
             transcription_started = False
@@ -756,14 +788,17 @@ class TranscriptionJobManager:
                 track_ids = transcription_input.track_ids
                 input_name = transcription_input.name
                 evidence_paths = transcription_input.evidence_paths
-                candidate_instrument_ids = transcription_candidate_ids(
-                    track_ids,
-                    input_name,
-                    job.request.tracks,
-                    job.request.drum_onset_guide
-                    and input_name
-                    in enabled_guide_inputs
-                    and method_policy.reject_timing_guide_events,
+                candidate_instrument_ids = (
+                    list(track_ids)
+                    if is_dettato
+                    else transcription_candidate_ids(
+                        track_ids,
+                        input_name,
+                        job.request.tracks,
+                        job.request.drum_onset_guide
+                        and input_name in enabled_guide_inputs
+                        and method_policy.reject_timing_guide_events,
+                    )
                 )
                 model_instrument_ids = (
                     None
@@ -807,6 +842,9 @@ class TranscriptionJobManager:
                             ],
                         },
                     )
+                conditioning = (
+                    "auto" if is_dettato or model_instrument_ids is None else "fixed"
+                )
                 log_backend_event(
                     "job",
                     (
@@ -814,19 +852,25 @@ class TranscriptionJobManager:
                         f"targets={','.join(track_ids)} "
                         "candidates="
                         f"{','.join(candidate_instrument_ids)} "
-                        "conditioning="
-                        f"{'auto' if model_instrument_ids is None else 'fixed'}"
+                        f"conditioning={conditioning}"
                     ),
                 )
-                cache_key = self._transcription_cache.key(
-                    audio_path=audio_path,
-                    model_path=model_path,
-                    backend=resolved_backend,
-                    dtype=model_dtype,
-                    instruments=model_instrument_ids,
-                    prelude_forcing=inference_settings.prelude_forcing,
-                    batch_size=inference_settings.batch_size,
-                )
+                def transcription_cache_key(input_audio_path: Path) -> str | None:
+                    return self._transcription_cache.key(
+                        audio_path=input_audio_path,
+                        model_path=model_path,
+                        backend=resolved_backend,
+                        dtype=model_dtype,
+                        instruments=model_instrument_ids,
+                        prelude_forcing=inference_settings.prelude_forcing,
+                        batch_size=inference_settings.batch_size,
+                        engine_identity=(
+                            f"dettato:{DETTATO_VERSION}:{DETTATO_CACHE_VERSION}"
+                            if is_dettato else None
+                        ),
+                    )
+
+                cache_key = transcription_cache_key(audio_path)
                 assembler = NoteEventAssembler(
                     track_ids,
                     note_id_namespace=cache_key,
@@ -969,14 +1013,8 @@ class TranscriptionJobManager:
                     unmodified_assembler = NoteEventAssembler(track_ids)
                     unmodified_notes: list[Note] = []
                     unmodified_invalid_chunks: list[BackendInvalidChunk] = []
-                    unmodified_cache_key = self._transcription_cache.key(
-                        audio_path=unmodified_audio_path,
-                        model_path=model_path,
-                        backend=resolved_backend,
-                        dtype=model_dtype,
-                        instruments=model_instrument_ids,
-                        prelude_forcing=inference_settings.prelude_forcing,
-                        batch_size=inference_settings.batch_size,
+                    unmodified_cache_key = transcription_cache_key(
+                        unmodified_audio_path
                     )
                     timing_guide_filter_cache_hit = (
                         self._transcription_cache.transcribe(

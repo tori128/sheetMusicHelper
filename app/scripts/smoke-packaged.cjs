@@ -124,23 +124,17 @@ if (existsSync(bundledStemWeightPath)) {
 }
 console.log("packaged-stem-weight: absent");
 
-const bundledMuScriptorVariants = ["small", "medium", "large"];
-for (const variant of bundledMuScriptorVariants) {
-  const variantRoot = join(
-    dirname(executable),
-    "resources",
-    "models",
-    "muscriptor",
-    variant,
-  );
-  const weightPath = join(variantRoot, "model.safetensors");
-  const configPath = join(variantRoot, "config.json");
-  if (existsSync(weightPath) || existsSync(configPath)) {
-    console.error(`MuScriptor ${variant}が本体アーカイブに含まれています: ${variantRoot}`);
-    process.exit(1);
+const modelManifest = JSON.parse(
+  readFileSync(resolve(__dirname, "../../src/earcopy_service/dettato-models.json"), "utf8"),
+);
+for (const file of modelManifest.files) {
+  const path = join(dirname(executable), "resources", "models", "dettato", file.path);
+  const bytes = readFileSync(path);
+  if (bytes.byteLength !== file.sizeBytes || createHash("sha256").update(bytes).digest("hex") !== file.sha256) {
+    throw new Error(`Dettato model verification failed: ${file.path}`);
   }
 }
-console.log("packaged-muscriptor-models: absent");
+console.log("packaged-dettato-models: verified");
 
 const resultPath = join(
   tmpdir(),
@@ -224,6 +218,7 @@ const child = spawn(executable, executableArgs, {
   env: {
     ...process.env,
     EARCOPY_SMOKE_TEST: "1",
+    EARCOPY_SMOKE_REQUIRE_MODELS: "1",
     EARCOPY_SMOKE_RESULT_PATH: resultPath,
     EARCOPY_SMOKE_USER_DATA_PATH: userDataPath,
     EARCOPY_SMOKE_AUDIO_PATH: audioPath,

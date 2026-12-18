@@ -7,8 +7,7 @@ from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
 
-from muscriptor.utils.audio import load_audio
-from muscriptor.utils.beats import (
+from ._vendor.beat_grid import (
     BeatDetectionError,
     BeatGrid,
     detect_grid as detect_beat_grid,
@@ -53,10 +52,17 @@ def _analyze_audio(
 ) -> BeatGrid | None:
     del audio_size, audio_modified_ns
     _verify_model(model_path, model_size, model_modified_ns)
+    import soundfile
+    import soxr
+
+    audio, sample_rate = soundfile.read(audio_path, dtype="float32", always_2d=True)
+    mono = audio.mean(axis=1)
+    if sample_rate != 16_000:
+        mono = soxr.resample(mono, sample_rate, 16_000)
     try:
         with MODEL_INITIALIZATION_LOCK:
             return detect_beat_grid(
-                load_audio(audio_path, target_sr=16_000),
+                mono,
                 16_000,
                 checkpoint=str(model_path),
                 device="cpu",

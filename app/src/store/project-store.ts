@@ -146,7 +146,7 @@ export interface CreateProjectInput {
 type Listener = () => void;
 
 export const DEFAULT_SEPARATED_SETTINGS: SeparatedTranscriptionSettings = {
-  drumOnsetGuide: true,
+  drumOnsetGuide: false,
   timingGuideNoteFilter: true,
   velocityFromStemAmplitude: true,
 };

@@ -9,6 +9,5 @@ Build environment: GitHub Actions
 CI run: ${CI_RUN_ID}
 CI run URL: ${CI_RUN_URL}
 
-MuScriptor model weights are downloaded and registered in the application.
-Separate small, medium, and large model packages contain unmodified weights.
+Dettato 2.0.1 weights and configurations are bundled under resources/models/dettato.
 The BS-RoFormer SW Fixed model weight is obtained separately.

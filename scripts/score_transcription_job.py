@@ -430,7 +430,10 @@ def main() -> None:
             ),
         )
         try:
+            from earcopy_service.backends import CpuMuscriptorBackend, CudaMuscriptorBackend
+
             manager_options = {
+                "backend_factories": {"CPU": CpuMuscriptorBackend, "CUDA": CudaMuscriptorBackend},
                 "transcription_method_policy": method_policy,
             }
             if (

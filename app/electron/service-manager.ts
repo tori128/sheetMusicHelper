@@ -4,7 +4,7 @@ import {
 } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app } from "electron";
 import type { AppLogSink, AppLogLevel } from "./app-logger.js";
@@ -137,14 +137,14 @@ export class ServiceManager {
     const projectRoot = join(currentDirectory, "..", "..");
     const portableRoot = resolvePortableRoot();
     const portableUserData = resolvePortableUserDataPath();
-    const modelDirectories = app.isPackaged
-      ? [join(portableRoot, "models", "muscriptor")]
-      : [join(projectRoot, "models", "muscriptor")];
+    const dettatoModelDirectory = app.isPackaged
+      ? join(process.resourcesPath, "models", "dettato")
+      : join(projectRoot, "models", "dettato");
     const env = {
       ...process.env,
       EARCOPY_SESSION_TOKEN: token,
       EARCOPY_USER_DATA: portableUserData,
-      EARCOPY_MODELS_DIRS: modelDirectories.join(delimiter),
+      EARCOPY_DETTATO_MODEL_DIR: dettatoModelDirectory,
       EARCOPY_STEM_MODEL_DIR: join(portableRoot, "models"),
     };
 

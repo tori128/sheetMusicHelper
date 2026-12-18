@@ -157,8 +157,10 @@ def convert_to_analysis_wav(
     source: Path,
     destination: Path,
     ffmpeg_executable: str | None = None,
+    *,
+    preserve_sample_rate: bool = False,
 ) -> Path:
-    """44.1kHz stereo 32-bit float WAVを一時ファイル経由で生成する。"""
+    """ステレオfloat WAVを生成する。既定の出力は44.1 kHz。"""
 
     executable = resolve_media_tool("ffmpeg", ffmpeg_executable)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -172,8 +174,7 @@ def convert_to_analysis_wav(
         "-i",
         str(source),
         "-vn",
-        "-ar",
-        "44100",
+        *([] if preserve_sample_rate else ["-ar", "44100"]),
         "-ac",
         "2",
         "-c:a",
@@ -201,8 +202,10 @@ def prepare_analysis_audio(
     source: Path,
     cache_root: Path,
     ffmpeg_executable: str | None = None,
+    *,
+    preserve_sample_rate: bool = False,
 ) -> Path:
-    """元音源と変換条件から決まる44.1 kHz stereo float WAVを返す。"""
+    """元音源とサンプルレートに対応するステレオfloat WAVを返す。"""
 
     source = source.resolve()
     if not source.is_file():
@@ -210,8 +213,9 @@ def prepare_analysis_audio(
     if source.suffix.lower() not in SUPPORTED_AUDIO_EXTENSIONS:
         raise ValueError(f"未対応の音源形式です: {source.suffix}")
     source_hash = sha256_file(source)
+    rate_key = "source" if preserve_sample_rate else "44100"
     cache_key = hashlib.sha256(
-        f"{source_hash}:44100:2:pcm_f32le".encode("ascii")
+        f"{source_hash}:{rate_key}:2:pcm_f32le".encode("ascii")
     ).hexdigest()
     destination = cache_root.resolve() / cache_key / "analysis.wav"
     if destination.is_file() and destination.stat().st_size > 44:
@@ -228,6 +232,7 @@ def prepare_analysis_audio(
         source,
         destination,
         ffmpeg_executable=ffmpeg_executable,
+        preserve_sample_rate=preserve_sample_rate,
     )
     prune_cache_entries(
         cache_root.parent,

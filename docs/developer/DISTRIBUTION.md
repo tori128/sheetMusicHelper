@@ -46,13 +46,7 @@ Music-Source-Separation-TrainingリポジトリはMITだが、チェックポイ
 - SHA-256:
   `24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e`
 
-公開前検査では、モデル自己解凍ZIP内のMuScriptor small、medium、largeの
-重みと設定ファイルのサイズ、SHA-256、設定内容を確認する。
-
-配布方針は次のとおりである。
-
-- BS-RoFormer SW Fixed：Windows本体パッケージには同梱せず、アプリ内の警告確認後に取得する。
-- MuScriptor small／medium／large：CC BY-NC 4.0が非商用目的の複製と共有を許諾するため、改変せず同じGitHub Releaseのモデル自己解凍ZIPとして配布する。
+Windows版は以下に記載するDettatoとBeat This!の同梱ファイルを検査する。利用者はアプリの取得画面で音源分離モデルを取得できる。
 
 ### 拍解析モデル
 
@@ -108,20 +102,11 @@ Python-SoXR 1.1.0も含まれる。
 この方法では、利用したLGPLコンポーネントのソース一式をバイナリと並べて提供する。
 配布時点の対応ソースをReleaseへ保存し、取得可能な状態を維持する。
 
-### MuScriptorモデル
+### Dettatoの採譜モデル
 
-MuScriptor small、medium、largeのモデル重みを改変せずモデル自己解凍ZIPとして配布する。
-通常利用ではアプリが取得・検証し、`models/muscriptor/<variant>/model.safetensors`へ配置する。
-取得先のRelease、配布ファイルとモデルの検証値は`src/earcopy_service/model-downloads.json`で管理する。
-オフライン環境への配置では、Windows本体を展開した親フォルダーを各モデル自己解凍ZIPの展開先として選択する。公開文書と起動時の
-確認画面には次の情報を記載する。
-
-- モデルは非商用用途に制限される。
-- EarCopy Assist本体の条件とモデルの条件は別である。
-- 作成者はKyutaiおよびMireloである。
-- CC BY-NC 4.0のURI、保証の否認、3モデルの取得元、改変していないことを記載する。
-- 公式モデルページの入力する楽曲、生成物、法令遵守、無保証、補償に関する追加条件を記載する。
-- 利用者が入力する楽曲に必要な権利または許諾を保有することを記載する。
+Dettato 2.0.1の重み4件と設定ファイル4件を`resources/models/dettato/`へ収録する。コードと公開された重みにはApache-2.0が適用される。
+`scripts/download_dettato_models.py`で`src/earcopy_service/dettato-models.json`に記録したファイルを取得する。`scripts/verify_bundled_models.py`で配布フォルダーと配布ZIPのファイルを照合する。
+`resources/licenses/Dettato/`へ配布元の`LICENSE`と`NOTICE`、取得元を示す`MODEL_SOURCES.txt`を収録する。
 
 ### 依存パッケージの更新
 
@@ -136,9 +121,7 @@ MuScriptor small、medium、largeのモデル重みを改変せずモデル自�
 
 ### その他の同梱物
 
-- MuScriptorの`LICENSE`、`README.md`、`MODEL_NOTICE.txt`を保持し、コードの
-  Copyright (c) 2026 Kyutai x Mirelo、公式Web UIを含む取得元、MITライセンス、
-  モデル重みの作成者、CC BY-NC 4.0、3モデルの取得元、無改変、保証の否認を表示する。
+- 拍位置の解析処理のMITライセンスと出典を`resources/licenses/Beat_Grid/`に保持する。
 - MuseScore Generalの`LICENSE.md`、`README.md`、`SAMPLE_SOURCES.csv`、
   `VERSION`、`SOURCE.md`を保持する。SoundFont本体のSHA-256が
   `5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafbef20b6fa3`
@@ -172,8 +155,7 @@ MuScriptor small、medium、largeのモデル重みを改変せずモデル自�
 - `SHA256SUMS.txt`
 
 各Release assetのサイズは2 GiB未満とする。Windows版の全分割ボリューム、自己解凍ZIP、
-LGPL対応ソースZIPを同じReleaseへ添付する。MuScriptorの3モデルは別の自己解凍ZIPとして
-同じReleaseへ添付し、各モデルの重みと`config.json`を確認する。
+LGPL対応ソースZIPを同じReleaseへ添付する。
 
 `package:release`は追跡対象ファイルに未コミット変更がある場合は失敗する。
 自己解凍ZIPに格納したWindows ZIPの`BUILD_INFO.txt`とリリースノートには、ビルド元の40桁Gitコミットを
@@ -188,35 +170,9 @@ Renderer応答不能時の終了回帰を実行する。
 
 #### GitHub Actionsによるパッケージ化
 
-`.github/workflows/windows-release.yml`は手動実行だけを受け付け、GitHubの
-`windows-release` environmentを使用する。Windows本体は標準GitHub-hosted Windows runnerで
-作成する。公開前に、ローカルの検査済みMuScriptorモデルから
-`scripts/prepare_muscriptor_release_sources.ps1`で一時アーカイブを作成し、対象タグの
-非公開Releaseへ登録する。これらの一時アーカイブは最終公開前に削除される。
+`.github/workflows/windows-release.yml`は手動実行で起動し、GitHubの`windows-release` environmentを使用する。標準GitHub-hosted Windows runnerでDettatoとBeat This!を取得・検証してから本体を作成する。
 
-最初のジョブは、一時アーカイブをダウンロードして展開し、次の6ファイルのサイズ、SHA-256、
-設定内容を検査する。検査に失敗した場合、Windows本体ビルドは開始しない。
-
-```text
-models/muscriptor/
-├─ small/
-│  ├─ model.safetensors
-│  └─ config.json
-├─ medium/
-│  ├─ model.safetensors
-│  └─ config.json
-└─ large/
-   ├─ model.safetensors
-   └─ config.json
-```
-
-モデル6ファイルの合計は7,105,675,208 bytesである。検査済みディレクトリはモデルごとに
-GitHub Actions Cacheへ保存する。後続ジョブはこのキャッシュから1モデルずつ復元し、
-GitHub Releaseの1ファイル2 GiB制限に対応した自己解凍ZIPを作成する。Windows本体パッケージには
-モデル重みを含めない。
-
-Node.js 24、Python 3.11、uv、MSYS2 MINGW64はワークフローが各GitHub Actionで設定する。
-MSYS2の実際のインストール先は`EARCOPY_MSYS2_ROOT`としてFFmpegとlibsndfileのビルドへ渡す。
+Node.js 24、Python 3.11、uv、MSYS2 MINGW64はワークフローが設定する。MSYS2のインストール先は`EARCOPY_MSYS2_ROOT`としてFFmpegとlibsndfileのビルドに渡す。
 
 #### CIの起動手順
 
@@ -259,11 +215,10 @@ gh run list --workflow windows-release.yml
 gh run watch <run-id> --exit-status
 ```
 
-成功時は指定タグの下書きReleaseを作成する。事前に作成する下書きには、検証済みモデル入力を登録する。
-最終検査は全添付ファイルを再取得し、SHA-256、作成者`github-actions[bot]`、対象コミット、CI実行IDを照合する。
+成功時は指定タグの下書きReleaseを作成する。最終検査は全添付ファイルを再取得し、SHA-256、作成者`github-actions[bot]`、対象コミット、CI実行IDを照合する。
 検査で失敗した実行は、その実行のコミットを対象とする下書きReleaseを削除する。
 
-ワークフローはテスト、型検査、MuScriptorモデル検査、FFmpegとlibsndfileのビルド、
+ワークフローはテスト、型検査、同梱モデル検査、FFmpegとlibsndfileのビルド、
 Electronパッケージ化、パッケージ起動試験、自己解凍ZIP作成、Release asset検査を順に実行する。
 成功時はWindows版の全`.zNN`ボリューム、`.exe`、対応ソースZIP、
 `RELEASE_NOTES.md`、`SHA256SUMS.txt`を同じ下書きReleaseへ登録する。
@@ -277,10 +232,9 @@ Electronパッケージ化、パッケージ起動試験、自己解凍ZIP作成
 インストール元の`direct_url.json`は収集対象から除外し、本体のdistribution metadataは
 実行時のバージョン取得に必要な`METADATA`を収録する。
 検出結果は分類とファイル識別用SHA-256を保存する。
-MuScriptor配布物は正規のモデル重みと設定ファイルの2件に限定し、各サイズとSHA-256を照合する。
 
 公開前に、クリーンなWindows環境へ配布フォルダ一式を配置して`EarCopyAssist.exe`を起動し、
-起動時の利用条件確認、3モデルの登録、採譜、音源分離、MIDI/MusicXML出力、
+起動、同梱Dettatoでの採譜、音源分離、MIDI/MusicXML出力、
 ライセンス表示を確認する。
 
 ### クリーンWindows受入試験
@@ -293,8 +247,7 @@ MuScriptor配布物は正規のモデル重みと設定ファイルの2件に限
    すべてのSHA-256を照合する。
 2. 全ボリュームと`.exe`を同じフォルダーに置き、`.exe`を実行して1つの
    `EarCopyAssist-<version>-win-x64`フォルダーへ展開できることを確認する。
-3. 起動し、MuScriptorの利用条件へ同意する前に内蔵サービスが起動しないこと、同意後に
-   small、medium、largeの3モデルが表示されることを確認する。
+3. アプリを起動し、同梱のDettatoで直接採譜できることを確認する。
 4. 新規プロジェクト画面でBS-RoFormer SW Fixedのライセンス`Unknown`、配布ページ、
    699412152 bytes、保存先、SHA-256が表示されることを確認し、確認欄を選択して
    ダウンロードする。完了後に音源分離を選択できることを確認する。

@@ -1,6 +1,4 @@
-﻿param([switch]$CoreOnly)
-
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 . (Join-Path $PSScriptRoot "zip-self-extractor.ps1")
 
@@ -90,10 +88,6 @@ $checksumAssetNames = @(
     $windowsArchiveName
     $sourceArchiveName
 )
-$modelCatalog = Get-Content -LiteralPath (Join-Path $repositoryRoot "src\earcopy_service\model-downloads.json") -Raw -Encoding utf8 | ConvertFrom-Json
-if (-not $CoreOnly) {
-    foreach ($model in $modelCatalog.models) { $checksumAssetNames += @($model.assets) }
-}
 $recordedHashes = @{}
 foreach ($line in Get-Content -LiteralPath $checksumsPath -Encoding ascii) {
     if ($line -notmatch "^([0-9a-f]{64})  ([^\\/]+)$") {
@@ -211,7 +205,10 @@ try {
         "$portableName/resources/soundfonts/MuseScore_General.sf3",
         "$portableName/resources/models/beat-this/final0.ckpt",
         "$portableName/resources/licenses/Beat_This/MODEL_NOTICE.txt",
-        "$portableName/resources/licenses/MuScriptor/MODEL_NOTICE.txt"
+        "$portableName/resources/licenses/Dettato/LICENSE",
+        "$portableName/resources/licenses/Dettato/NOTICE",
+        "$portableName/resources/licenses/Dettato/MODEL_SOURCES.txt",
+        "$portableName/resources/licenses/Beat_Grid/LICENSE"
     )
     foreach ($entry in $requiredWindowsEntries) {
         if ($entry -notin $windowsEntries) {
@@ -219,13 +216,20 @@ try {
         }
     }
 
+    & python (Join-Path $repositoryRoot "scripts\verify_bundled_models.py") --archive $temporaryWindowsArchive --portable-name $portableName
+    if ($LASTEXITCODE -ne 0) { throw "Bundled model archive verification failed." }
+    $modelManifest = Get-Content -LiteralPath (Join-Path $repositoryRoot "src\earcopy_service\dettato-models.json") -Raw -Encoding utf8 | ConvertFrom-Json
+    $allowedWeights = @("$portableName/resources/models/beat-this/final0.ckpt")
+    foreach ($file in $modelManifest.files) {
+        $allowedWeights += "$portableName/resources/models/dettato/$($file.path)"
+    }
     $forbiddenWindowsEntries = @(
         $windowsEntries |
             Where-Object {
                 $_ -match "(^|/)UserData(/|$)" -or
                 $_ -match "\.(ecaproj|wav|mp3|m4a|flac|ogg|aac|log|dmp)$" -or
                 ($_ -match "\.(safetensors|ckpt|pt|pth|onnx|th|gguf)$" -and
-                 $_ -ne "$portableName/resources/models/beat-this/final0.ckpt")
+                 $_ -notin $allowedWeights)
             }
     )
     if ($forbiddenWindowsEntries.Count -ne 0) {
@@ -365,23 +369,6 @@ try {
         }
     }
     Remove-Item -LiteralPath $temporaryWindowsArchive -Force
-    if (-not $CoreOnly) {
-        foreach ($model in $modelCatalog.models) {
-            $modelExeName = @($model.assets | Where-Object { $_.EndsWith(".exe") })
-            if ($modelExeName.Count -ne 1) { throw "Invalid model self-extractor list." }
-            $modelExe = Join-Path $releaseAssetsRoot $modelExeName[0]
-            $temporaryModelArchive = Join-Path $releaseAssetsRoot (".verify-model-" + [guid]::NewGuid().ToString("N") + ".zip")
-            try {
-                Restore-ZipSelfExtractorArchive -SelfExtractor $modelExe -Destination $temporaryModelArchive
-                & python (Join-Path $repositoryRoot "scripts\release_privacy.py") `
-                    --zip $temporaryModelArchive --self-extractor $modelExe --kind model --variant $model.variant `
-                    --report (Join-Path $appRoot "release-validation\verified-model-$($model.variant)-privacy.json")
-                if ($LASTEXITCODE -ne 0) { throw "Model archive privacy verification failed." }
-            } finally {
-                if (Test-Path -LiteralPath $temporaryModelArchive) { Remove-Item -LiteralPath $temporaryModelArchive -Force }
-            }
-        }
-    }
 
 } finally {
     if (Test-Path -LiteralPath $temporaryWindowsArchive -PathType Leaf) {

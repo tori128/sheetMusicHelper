@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import {
   ArrowRight,
   CircleHelp,
@@ -18,19 +18,14 @@ import type {
   InferenceBackend,
   InstrumentDefinition,
   ModelProfile,
-  ModelVariant,
   ModelDownloadProgressCallback,
-  PresetDefinition,
   StemSeparationCapability,
-  TranscriptionProfile,
 } from "../types";
 import { BpmInput } from "./BpmInput";
-import { PresetEditor } from "./PresetEditor";
 import { AboutDialog } from "./AboutDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { SourceSeparationOptions } from "./SourceSeparationOptions";
 import { StemModelDownloadDialog } from "./StemModelDownloadDialog";
-import { ModelDownloadDialog } from "./ModelDownloadDialog";
 import { readPostTranscriptionOptions } from "../transcription-option-settings";
 import { Localized, useAppLanguage } from "../i18n";
 import { LanguageSelect } from "./LanguageSelect";
@@ -38,17 +33,12 @@ import { LanguageSelect } from "./LanguageSelect";
 interface NewProjectScreenProps {
   client: LocalApiClient;
   instruments: InstrumentDefinition[];
-  presets: PresetDefinition[];
   models: ModelProfile[];
   backends: BackendCapability[];
   stemSeparation: StemSeparationCapability;
   initialSourceSelection?: NewProjectSourceSelection | null;
-  onModelsChange(models: ModelProfile[]): void;
-  onPresetsChange(presets: PresetDefinition[]): void;
   onStemSeparationChange?(capability: StemSeparationCapability): void;
 }
-
-const AUTOMATIC_PRESET_ID = "__automatic__";
 
 function fileStem(path: string): string {
   const name = path.split(/[\\/]/).pop() ?? "new-project";
@@ -72,27 +62,20 @@ function availableBackend(
 export function NewProjectScreen({
   client,
   instruments,
-  presets,
   models,
   backends,
   stemSeparation,
   initialSourceSelection = null,
-  onModelsChange,
-  onPresetsChange,
   onStemSeparationChange,
 }: NewProjectScreenProps) {
-  const { locale, t } = useAppLanguage();
+  const { locale } = useAppLanguage();
   const [audio, setAudio] = useState<AudioInfo | null>(
     initialSourceSelection?.audio ?? null,
   );
   const [name, setName] = useState(initialSourceSelection?.name ?? "");
-  const [presetId, setPresetId] = useState(
-    presets[0]?.id ?? AUTOMATIC_PRESET_ID,
-  );
-  const defaultModel = models.find((model) => model.variant === "medium") ?? models[0];
-  const [modelId, setModelId] = useState(defaultModel?.id ?? "");
+  const selectedModel = models[0] ?? null;
   const [backend, setBackend] = useState<InferenceBackend>(
-    availableBackend(defaultModel?.defaultBackend ?? "Auto", backends),
+    availableBackend(selectedModel?.defaultBackend ?? "Auto", backends),
   );
   const [bpm, setBpm] = useState(initialSourceSelection?.bpm ?? 120);
   const [beatOffsetSec, setBeatOffsetSec] = useState(
@@ -101,8 +84,6 @@ export function NewProjectScreen({
   const [numerator, setNumerator] = useState(4);
   const [denominator, setDenominator] = useState<2 | 4 | 8 | 16>(4);
   const [mode, setMode] = useState<"direct" | "separated">("direct");
-  const [transcriptionProfile, setTranscriptionProfile] =
-    useState<TranscriptionProfile>("high_accuracy");
   const [separatedSettings, setSeparatedSettings] = useState(() =>
     readPostTranscriptionOptions(DEFAULT_SEPARATED_SETTINGS),
   );
@@ -112,33 +93,9 @@ export function NewProjectScreen({
   const measurePositionRequestId = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [editingPreset, setEditingPreset] = useState(false);
-  const [presetPendingDeletion, setPresetPendingDeletion] =
-    useState<PresetDefinition | null>(null);
   const [showAbout, setShowAbout] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showStemModelDownload, setShowStemModelDownload] = useState(false);
-  const [showModelDownload, setShowModelDownload] = useState(false);
-  const selectedPreset = useMemo(
-    () => presets.find((preset) => preset.id === presetId),
-    [presetId, presets],
-  );
-  const automaticInstrumentSelection = presetId === AUTOMATIC_PRESET_ID;
-  const selectedModel = useMemo(
-    () => models.find((model) => model.id === modelId) ?? null,
-    [modelId, models],
-  );
-
-  useEffect(() => {
-    if (
-      presetId !== AUTOMATIC_PRESET_ID &&
-      !presets.some((preset) => preset.id === presetId)
-    ) {
-      setPresetId(presets[0]?.id ?? AUTOMATIC_PRESET_ID);
-      setEditingPreset(false);
-      setPresetPendingDeletion(null);
-    }
-  }, [presetId, presets]);
 
   async function selectAudio() {
     const path = await window.desktopApi.selectAudioFile();
@@ -273,75 +230,8 @@ export function NewProjectScreen({
     }
   }
 
-  function applyModels(
-    nextModels: ModelProfile[],
-    preferredModelId: string | null = null,
-  ) {
-    onModelsChange(nextModels);
-    const nextModel =
-      nextModels.find((model) => model.id === preferredModelId) ??
-      nextModels.find((model) => model.id === modelId) ??
-      nextModels[0] ??
-      null;
-    setModelId(nextModel?.id ?? "");
-    if (nextModel !== null) {
-      setBackend(availableBackend(nextModel.defaultBackend, backends));
-    }
-  }
-
-  async function reloadModels() {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      applyModels(await client.models);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function addModel() {
-    const path = await window.desktopApi.selectModelFile();
-    if (path === null) {
-      return;
-    }
-    const suggestedName = path.split(/[\\/]/).slice(-2, -1)[0] ?? fileStem(path);
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const profile = await client.registerModel(
-        path,
-        `MuScriptor ${suggestedName}`,
-      );
-      applyModels(await client.models, profile.id);
-      setMessage(`登録完了: ${profile.variant}`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function downloadModel(variant: ModelVariant, onProgress: ModelDownloadProgressCallback) {
-    setBusy(true);
-    try {
-      const profile = await client.downloadModel(variant, onProgress);
-      applyModels(await client.models, profile.id);
-      setShowModelDownload(false);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function createProject() {
-    if (
-      audio === null ||
-      (!automaticInstrumentSelection && selectedPreset === undefined) ||
-      (automaticInstrumentSelection && selectedModel === null)
-    ) {
+    if (audio === null || selectedModel === null) {
       return;
     }
     try {
@@ -352,76 +242,15 @@ export function NewProjectScreen({
         beatOffsetSec,
         numerator,
         denominator,
-        preset: selectedPreset,
         instruments,
-        instrumentSelectionMode: automaticInstrumentSelection
-          ? "automatic"
-          : "fixed",
+        instrumentSelectionMode: "automatic",
         model: selectedModel,
         mode,
-        transcriptionProfile,
         separatedSettings,
         backend,
       });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
-    }
-  }
-
-  async function savePresetAs(
-    presetName: string,
-    tracks: PresetDefinition["tracks"],
-  ) {
-    const saved = await client.savePreset(presetName, tracks);
-    onPresetsChange([...presets, saved]);
-    setPresetId(saved.id);
-    setEditingPreset(false);
-  }
-
-  async function overwritePreset(
-    presetId: string,
-    presetName: string,
-    tracks: PresetDefinition["tracks"],
-  ) {
-    const saved = await client.overwritePreset(presetId, presetName, tracks);
-    onPresetsChange(
-      presets.map((preset) => (preset.id === saved.id ? saved : preset)),
-    );
-    setPresetId(saved.id);
-    setEditingPreset(false);
-  }
-
-  function requestPresetDeletion() {
-    if (
-      selectedPreset === undefined ||
-      !selectedPreset.key.startsWith("user:")
-    ) {
-      return;
-    }
-    setPresetPendingDeletion(selectedPreset);
-  }
-
-  async function deletePendingPreset() {
-    if (presetPendingDeletion === null) {
-      return;
-    }
-    const deletingPreset = presetPendingDeletion;
-    setBusy(true);
-    setError(null);
-    try {
-      await client.deletePreset(deletingPreset.id);
-      const remaining = presets.filter(
-        (preset) => preset.id !== deletingPreset.id,
-      );
-      setPresetId(remaining[0]?.id ?? AUTOMATIC_PRESET_ID);
-      setEditingPreset(false);
-      setPresetPendingDeletion(null);
-      onPresetsChange(remaining);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-      setPresetPendingDeletion(null);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -515,115 +344,6 @@ export function NewProjectScreen({
         </label>
 
         <div className="form-grid">
-          <div className="form-field">
-            <span className="field-heading">
-              <label htmlFor="instrument-selection">楽器の決め方</label>
-              <span className="field-actions">
-                <button
-                  type="button"
-                  className="inline-action"
-                  disabled={
-                    automaticInstrumentSelection || selectedPreset === undefined
-                  }
-                  onClick={() => setEditingPreset(true)}
-                >
-                  編集
-                </button>
-                <button
-                  type="button"
-                  className="inline-action inline-action--danger"
-                  disabled={
-                    busy ||
-                    selectedPreset === undefined ||
-                    !selectedPreset.key.startsWith("user:")
-                  }
-                  onClick={requestPresetDeletion}
-                >
-                  削除
-                </button>
-              </span>
-            </span>
-            <select
-              id="instrument-selection"
-              value={presetId}
-              onChange={(event) => setPresetId(event.target.value)}
-            >
-              <option
-                value={AUTOMATIC_PRESET_ID}
-                disabled={models.length === 0}
-              >
-                自動推定
-              </option>
-              {presets.map((preset) => (
-                <option
-                  key={preset.id}
-                  value={preset.id}
-                  data-localize={
-                    preset.key.startsWith("user:") ? "false" : undefined
-                  }
-                >
-                  {preset.name}（{preset.trackCount}）
-                </option>
-              ))}
-            </select>
-          </div>
-          <label className="form-field">
-            <span className="field-heading model-field-heading">
-              MuScriptorモデル
-              <button
-                type="button"
-                className="inline-action"
-                disabled={busy}
-                onClick={() => setShowModelDownload(true)}
-              >
-                モデルを取得
-              </button>
-              <button
-                type="button"
-                className="inline-action"
-                disabled={busy}
-                onClick={() => void addModel()}
-              >
-                ファイルから追加
-              </button>
-              <button
-                type="button"
-                className="inline-action"
-                disabled={busy}
-                onClick={() => void reloadModels()}
-              >
-                モデル一覧を更新
-              </button>
-            </span>
-            <select
-              value={modelId}
-              onChange={(event) => {
-                const nextId = event.target.value;
-                setModelId(nextId);
-                const nextModel = models.find((model) => model.id === nextId);
-                if (nextModel) {
-                  setBackend(
-                    availableBackend(nextModel.defaultBackend, backends),
-                  );
-                }
-              }}
-              disabled={models.length === 0}
-            >
-              {models.length === 0 ? (
-                <option value="">モデル未登録</option>
-              ) : (
-                models.map((model) => (
-                  <option
-                    key={model.id}
-                    value={model.id}
-                    data-localize="false"
-                  >
-                    {model.profileName} · {model.variant}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
           <label className="form-field">
             <span>推論バックエンド</span>
             <select
@@ -638,7 +358,9 @@ export function NewProjectScreen({
                   value={item.id}
                   disabled={!item.available}
                 >
-                  {item.id} · {item.reason}
+                  {item.available && item.id !== "Auto"
+                    ? item.id
+                    : `${item.id} · ${item.reason}`}
                 </option>
               ))}
             </select>
@@ -702,21 +424,11 @@ export function NewProjectScreen({
               </option>
             </select>
           </label>
-          <label className="form-field mode-field">
-            <span>採譜モード</span>
-            <select
-              value={transcriptionProfile}
-              onChange={(event) =>
-                setTranscriptionProfile(
-                  event.target.value as TranscriptionProfile,
-                )
-              }
-            >
-              <option value="high_accuracy">高精度</option>
-              <option value="fast">高速</option>
-            </select>
-          </label>
         </div>
+
+        {mode === "direct" && audio !== null && audio.sampleRate < 40_000 && (
+          <p className="model-sample-rate-note">ドラム採譜は40 kHz以上の音源に対応します。</p>
+        )}
 
         {mode === "separated" && (
           <SourceSeparationOptions
@@ -744,14 +456,10 @@ export function NewProjectScreen({
             </button>
           </section>
         )}
-        {models.length === 0 && (
-          <section className="stem-model-download-notice" aria-label="採譜モデルのダウンロード">
-            <div><strong>採譜モデルがありません</strong></div>
-            <p>標準のmediumモデルをアプリ内で取得できます。</p>
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => setShowModelDownload(true)}>
-              mediumモデルを取得
-            </button>
-          </section>
+        {selectedModel === null && (
+          <p className="error-message" role="alert">
+            同梱のDettatoモデルを読み込めません。配布ファイルを展開し直してください。
+          </p>
         )}
         {message && <p className="notice">{message}</p>}
         {error && <p className="error-message">{error}</p>}
@@ -760,58 +468,16 @@ export function NewProjectScreen({
           className="primary-button"
           disabled={
             audio === null ||
-            (!automaticInstrumentSelection && selectedPreset === undefined) ||
-            (automaticInstrumentSelection && selectedModel === null) ||
+            selectedModel === null ||
             measurePositionAnalyzing ||
             busy
           }
           onClick={createProject}
         >
-          {selectedModel ? "採譜を開始" : "プロジェクトを作成"}
+          採譜を開始
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       </section>
-      {editingPreset && selectedPreset !== undefined && (
-        <PresetEditor
-          instruments={instruments}
-          preset={selectedPreset}
-          onCancel={() => setEditingPreset(false)}
-          onSaveAs={savePresetAs}
-          onOverwrite={overwritePreset}
-        />
-      )}
-      {presetPendingDeletion !== null && (
-        <div className="modal-backdrop">
-          <section
-            className="preset-delete-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="プリセット削除の確認"
-          >
-            <h2>プリセットを削除</h2>
-            <p>{t(`「${presetPendingDeletion.name}」を削除します。`)}</p>
-            <div className="preset-delete-dialog__actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                autoFocus
-                onClick={() => setPresetPendingDeletion(null)}
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                className="secondary-button danger-button"
-                disabled={busy}
-                onClick={() => void deletePendingPreset()}
-              >
-                {busy ? "削除中…" : "プリセットを削除"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
       {showAbout && (
         <AboutDialog models={models} onClose={() => setShowAbout(false)} />
       )}
@@ -827,9 +493,6 @@ export function NewProjectScreen({
           onCancel={() => setShowStemModelDownload(false)}
           onDownload={downloadStemModel}
         />
-      )}
-      {showModelDownload && (
-        <ModelDownloadDialog client={client} onCancel={() => setShowModelDownload(false)} onDownload={downloadModel} />
       )}
     </main>
     </Localized>

@@ -7,6 +7,7 @@ export type StemType =
   | "guitar"
   | "other";
 export type ModelVariant = "small" | "medium" | "large";
+export type TranscriptionModelVariant = ModelVariant | "dettato";
 export type InferenceBackend = "Auto" | "CPU" | "CUDA";
 export type InstrumentSelectionMode = "fixed" | "automatic";
 export type TranscriptionProfile = "high_accuracy" | "fast";
@@ -59,11 +60,8 @@ export interface DesktopApi {
   getAboutInfo(): Promise<AppAboutInfo>;
   getLocalAudioUrl(path: string): Promise<string>;
   loadSoundFont(): Promise<Uint8Array>;
-  writeSpectralAnalysisAudio(bytes: Uint8Array): Promise<string>;
-  deleteSpectralAnalysisAudio(path: string): Promise<void>;
   selectAudioFile(): Promise<string | null>;
   getPathForDroppedFile(file: File): string;
-  selectModelFile(): Promise<string | null>;
   selectProjectFile(): Promise<string | null>;
   selectExportPath(kind: "midi" | "musicxml"): Promise<string | null>;
   selectExportDirectory(): Promise<string | null>;
@@ -118,7 +116,7 @@ export interface ModelProfile {
   modelPath: string;
   fileName: string;
   sha256: string;
-  variant: ModelVariant;
+  variant: TranscriptionModelVariant;
   dtype: "float32" | "float16";
   defaultBackend: InferenceBackend;
 }
@@ -132,7 +130,7 @@ export interface ModelDownloadProgress {
 export type ModelDownloadProgressCallback = (progress: ModelDownloadProgress) => void;
 
 export interface ModelDownloadOption {
-  variant: ModelVariant;
+  variant: TranscriptionModelVariant;
   downloadSizeBytes: number;
   requiredSpaceBytes: number;
   installed: boolean;

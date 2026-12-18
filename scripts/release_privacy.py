@@ -37,6 +37,13 @@ SID = re.compile(rb"\bS-1-5-21-(?:\d+-){2}\d+(?:-\d+)?\b")
 VENDOR_ACCOUNTS = {b"runneradmin", b"runner~1", b"administrator", b"admini~1", b"public", b"public.", b"public ", b"runner"}
 
 
+PRIVATE_FILE_SUFFIXES = {
+    ".log", ".dmp", ".pfx", ".p12", ".ecaproj",
+    ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac",
+    ".mp4", ".mov", ".mkv", ".webm",
+}
+
+
 class Inspector:
     def __init__(self, *, workspace: Path | None = None):
         self.findings = set()
@@ -89,7 +96,11 @@ class Inspector:
         lowered = {part.lower() for part in parts}
         if normalized.startswith("/") or ".." in parts or re.match(r"^[A-Za-z]:", normalized): self.reject("absolute-or-parent-entry", name)
         if lowered & {"userdata", ".git", ".aws", ".ssh", ".codex", ".env", "id_rsa", "id_ed25519"}: self.reject("private-file", name)
-        if any(part.lower().startswith(".env.") for part in parts) or Path(name).suffix.lower() in {".log", ".dmp", ".pfx", ".p12", ".ecaproj"}: self.reject("private-file", name)
+        if (
+            any(part.lower().startswith(".env.") for part in parts)
+            or PurePosixPath(normalized).suffix.lower() in PRIVATE_FILE_SUFFIXES
+        ):
+            self.reject("private-file", name)
         if parts and parts[-1].lower() == "direct_url.json": self.reject("installation-origin-metadata", name)
         if not normalized.endswith("/") and any(part.startswith("earcopy_assist-") and part.endswith(".dist-info") for part in parts) and parts[-1] != "METADATA": self.reject("installation-tracking-metadata", name)
         self.block(normalized.encode(), name)

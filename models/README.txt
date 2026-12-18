@@ -1,6 +1,11 @@
 EarCopy Assist model folders
 
-MuScriptor:
+Bundled transcription model:
+  dettato\
+  Run: uv run python scripts/download_dettato_models.py
+  The build verifies and bundles Dettato in resources\models\dettato.
+
+MuScriptor development benchmarks:
   muscriptor\small\
   muscriptor\medium\
   muscriptor\large\

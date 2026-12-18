@@ -4,7 +4,7 @@
   "author": "tori128",
   "license": "MIT",
   "private": true,
-  "version": "0.1.7",
+  "version": "0.2.0",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -15,19 +15,19 @@
     "build:icon": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/build_app_icon.ps1",
     "build:libsndfile": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/build_libsndfile_lgpl.ps1",
     "build:beat-model": "uv run --project .. python ../scripts/download_beat_model.py",
-    "build:backend": "npm run build:libsndfile && npm run build:beat-model && uv run --project .. pyinstaller --noconfirm --distpath backend-dist --workpath backend-build packaging/earcopy_service.spec",
-    "build:backend:clean": "npm run build:libsndfile && npm run build:beat-model && uv run --project .. pyinstaller --noconfirm --clean --distpath backend-dist --workpath backend-build packaging/earcopy_service.spec",
-    "verify:muscriptor-models": "powershell -NoProfile -ExecutionPolicy Bypass -File packaging/verify-muscriptor-models.ps1",
+    "build:backend": "npm run build:libsndfile && npm run build:beat-model && npm run build:dettato-models && uv run --project .. pyinstaller --noconfirm --distpath backend-dist --workpath backend-build packaging/earcopy_service.spec",
+    "build:backend:clean": "npm run build:libsndfile && npm run build:beat-model && npm run build:dettato-models && uv run --project .. pyinstaller --noconfirm --clean --distpath backend-dist --workpath backend-build packaging/earcopy_service.spec",
     "dist:win": "npm run assert:app-stopped && npm run build:icon && npm run build && npm run build:backend && electron-builder --win --dir --config.directories.output=release-staging && powershell -NoProfile -ExecutionPolicy Bypass -File packaging/promote-packaged-build.ps1",
     "install:local": "powershell -NoProfile -ExecutionPolicy Bypass -File packaging/install-local.ps1",
     "dist:local": "npm run dist:win && npm run install:local",
-    "package:release": "npm run assert:app-stopped && powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build-release-package.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File packaging/verify-release-package.ps1 -CoreOnly",
+    "package:release": "npm run assert:app-stopped && powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build-release-package.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File packaging/verify-release-package.ps1",
     "smoke:packaged": "npm run assert:app-stopped && node scripts/smoke-packaged.cjs",
     "smoke:shutdown": "node scripts/smoke-shutdown.cjs",
     "start": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
-    "verify:release": "powershell -NoProfile -ExecutionPolicy Bypass -File packaging/verify-release-package.ps1"
+    "verify:release": "powershell -NoProfile -ExecutionPolicy Bypass -File packaging/verify-release-package.ps1",
+    "build:dettato-models": "uv run --project .. python ../scripts/download_dettato_models.py"
   },
   "dependencies": {
     "lucide-react": "^1.31.0",
@@ -67,6 +67,20 @@
       {
         "from": "../models/beat-this/final0.ckpt",
         "to": "models/beat-this/final0.ckpt"
+      },
+      {
+        "from": "../models/dettato",
+        "to": "models/dettato",
+        "filter": [
+          "dettato/config.json",
+          "dettato/model.safetensors",
+          "dettato-evidence/config.json",
+          "dettato-evidence/model.safetensors",
+          "dettato-grouper/config.json",
+          "dettato-grouper/model.safetensors",
+          "dettato-drums/config.json",
+          "dettato-drums/model.safetensors"
+        ]
       },
       {
         "from": "backend-dist/earcopy_service",

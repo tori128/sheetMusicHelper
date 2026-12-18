@@ -1,4 +1,4 @@
-Beat This! final0 for MuScriptor 0.3.0 beat analysis
+Beat This! final0 for tempo and beat analysis
 
 Run: uv run python scripts/download_beat_model.py
 File: final0.ckpt

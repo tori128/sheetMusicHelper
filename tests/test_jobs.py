@@ -1,6 +1,7 @@
 import hashlib
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy
 import pytest
@@ -13,6 +14,7 @@ from earcopy_service.backends import (
     BackendNoteStart,
     BackendProgress,
 )
+from earcopy_service.backends.dettato import DettatoBackend
 from earcopy_service.jobs import (
     MAX_RETAINED_TERMINAL_JOBS,
     TranscriptionMethodPolicy,
@@ -1718,6 +1720,90 @@ def test_separated_automatic_job_limits_candidates_by_component(
         "clean_electric_guitar",
         "distorted_electric_guitar",
     }
+
+
+def test_dettato_separated_job_preserves_pitched_notes_in_the_piano_stem(
+    tmp_path, monkeypatch
+) -> None:
+    source = tmp_path / "source.wav"
+    analysis = tmp_path / "analysis.wav"
+    analysis.write_bytes(b"analysis")
+    calls: list[str] = []
+
+    def transcribe(path: Path):
+        calls.append(path.name)
+        return SimpleNamespace(
+            tracks=[
+                SimpleNamespace(program=80, is_drum=False, notes=[(0.2, 0.5, 60, 90)]),
+                SimpleNamespace(program=4, is_drum=False, notes=[(0.5, 0.8, 64, 85)]),
+                SimpleNamespace(program=0, is_drum=True, notes=[(0.5, 0.6, 38, 90)]),
+            ],
+        )
+
+    def load(backend, _model_path, dtype):
+        assert dtype == "float32"
+        backend._model = SimpleNamespace(transcribe=transcribe)
+
+    def separate(audio_path, output, _model_dir, _cancel, _progress):
+        assert audio_path == analysis
+        return [
+            Stem(type=name, cachePath=str(output / f"{name}.wav"), sha256="a" * 64)
+            for name in ("piano", "drums")
+        ]
+
+    monkeypatch.setattr(DettatoBackend, "load", load)
+    monkeypatch.setenv("EARCOPY_USER_DATA", str(tmp_path / "user-data"))
+    cache = TranscriptionResultCache(tmp_path / "transcriptions")
+
+    cache_identities = []
+
+    def record_dettato_cache_key(**kwargs):
+        cache_identities.append(kwargs["engine_identity"])
+        return None
+
+    monkeypatch.setattr(cache, "key", record_dettato_cache_key)
+    manager = TranscriptionJobManager(
+        audio_preparer=lambda _path: analysis,
+        stem_separator=separate,
+        weighted_stem_mixer=lambda _paths, _gains, output, _cancel: output,
+        transcription_cache=cache,
+    )
+    job_id = manager.start(TranscriptionJobRequest(
+        audioPath=str(source),
+        modelPath="model.safetensors",
+        modelVariant="dettato",
+        dtype="float32",
+        mode="separated",
+        backend="CPU",
+        instrumentSelectionMode="automatic",
+        drumOnsetGuide=True,
+        timingGuideNoteFilter=True,
+        velocityFromStemAmplitude=False,
+        transcriptionInputNames=["piano"],
+    ))
+    assert manager.wait_for_terminal(job_id) == "completed"
+    events = [event.data for event in manager.events(job_id)]
+    assert calls == ["piano-with-drums-g20.wav", "piano.wav"]
+    assert len(cache_identities) == 2
+    assert all(key.startswith("dettato:2.0.1:") for key in cache_identities)
+    assert {event["stem"]["type"] for event in events if event["type"] == "stem"} == {
+        "drums", "piano",
+    }
+    results = [event for event in events if event["type"] == "transcription_input_result"]
+    assert [(result["inputName"], result["role"]) for result in results] == [
+        ("piano", "primary"),
+        ("piano", "timing_reference"),
+    ]
+    expected_notes = [("acoustic_piano", 60), ("electric_piano", 64)]
+    for result in results:
+        assert [
+            (note["sourceInstrumentId"], note["pitch"])
+            for note in result["notes"]
+        ] == expected_notes
+    assert [
+        (event["sourceInstrumentId"], event["pitch"])
+        for event in events if event["type"] == "note"
+    ] == expected_notes
 
 
 def test_related_instrument_predictions_use_existing_family_tracks(

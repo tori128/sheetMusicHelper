@@ -5,7 +5,7 @@
 ![main](docs/assets/main.png)
 
 EarCopy Assist is a Windows application that transcribes instrument parts from audio and provides tools to review, edit, save, and export the result.
-Its transcription workflow can use source separation to improve accuracy.
+It supports direct transcription and transcription after source separation.
 
 
 
@@ -20,21 +20,15 @@ Transcription can run on the CPU when an NVIDIA GPU is unavailable.
 ## Installation
 
 1. Download every Windows `.z01` and later split-ZIP volume and the `.exe` from the Assets section of [GitHub Releases](https://github.com/tori128/sheetMusicHelper/releases). Run the `.exe` and select an extraction folder. During extraction, the window shows the percentage, extracted bytes, and current file name.
-2. Launch `EarCopyAssist.exe` in the extracted Windows-package folder and review the model terms.
-3. Select **mediumモデルを取得 (Download medium model)** and then **取得して使用 (Download and use)**. Once the download completes, the default medium model is ready for transcription.
-
-Add small or large through **モデルを取得 (Download model)**. The application saves and registers each model.
-
-
+2. Launch `EarCopyAssist.exe` in the extracted folder. The four Dettato 2.0.1 models are included for offline transcription.
 
 ## Features
 
 - **Transcription**: Choose direct transcription or transcription after source separation.
-- **Instrument selection**: Choose an ensemble preset for output-track candidates or let the model detect instruments automatically.
+- **Instrument detection**: Dettato detects instruments automatically.
 - **Review and editing**: Preview, add, erase by range, move, resize, reassign, undo, and redo notes.
 - **Beat-based editing**: Display measures and beats from the estimated tempo and time signature, quantize notes, and set the beat position.
 - **Chord display**: Estimate chord names from the transcription.
-- **Difference from source**: Display a color-coded difference value for each beat.
 - **Playback review**: Switch between source audio and transcription, compare them on the left and right channels, and use Mute, Solo, and the metronome.
 - **Display language**: Select Japanese, English, or Chinese.
 - **Save and export**: Save `*.ecaproj` projects, MIDI, MusicXML, and separated WAV files.
@@ -53,5 +47,5 @@ Add small or large through **モデルを取得 (Download model)**. The applicat
 
 EarCopy Assist itself is provided under the [MIT License](LICENSE).
 External software, playback sounds, and ML models remain subject to their respective licenses and terms.
-Official MuScriptor models are restricted to non-commercial use under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) and additional terms on each distribution page.
+Dettato code and model weights are provided under Apache-2.0.
 See [Terms and sources for external software and models](THIRD_PARTY_NOTICES.en.md) for details.

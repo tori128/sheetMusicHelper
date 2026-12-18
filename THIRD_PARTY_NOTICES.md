@@ -13,37 +13,25 @@ BS-RoFormer SW Fixedの重みはWindows本体パッケージに同梱されま�
 アプリは配布ページのライセンス表示が`Unknown`であることを表示し、利用者の確認後に
 Hugging Faceから取得します。`Unknown`は利用許諾を意味しません。
 
-## MuScriptor
+## Dettato
 
-### コード
+- 対象はDettato 2.0.1と学習済みの4モデルです。
+- 著作権者はKobiMusic（2026年）です。コードとモデル重みにはApache-2.0が適用されます。
+- コードの取得元は<https://github.com/kobimusic/dettato/tree/v2.0.1>です。
+- モデルの取得元は<https://huggingface.co/collections/kobimusic/dettato>です。
+- `resources/licenses/Dettato/`に`LICENSE`、`NOTICE`、`MODEL_SOURCES.txt`を収録します。
 
-- 対象：MuScriptor 0.4.0 Pythonパッケージおよび公式Web UI
-- 利用箇所：モデルの読み込みと音符イベント生成
+Windows版の`resources/models/dettato/`には、改変していないモデル重みと設定ファイル8件を収録します。ビルド時と配布ZIPの検査時に`src/earcopy_service/dettato-models.json`のサイズとSHA-256を照合します。学習データは配布元のモデルカードに記載されています。
+
+## 拍位置の解析処理
+
+小節・拍位置と発音時刻の補正にはMuScriptor 0.4.0のMITライセンスのコードを使用しています。Copyright (c) 2026 Kyutai x Mirelo。`resources/licenses/Beat_Grid/`にライセンスと出典を収録します。取得元は<https://github.com/muscriptor/muscriptor/tree/v0.4.0>です。
+
 - 初期版で参照した範囲：音符イベント表示、ピアノロール、原音・SoundFont同期再生の設計
-- 著作権表示：Copyright (c) 2026 Kyutai x Mirelo
-- 取得元：<https://github.com/muscriptor/muscriptor>
-- ライセンス：MIT
-- 同梱するライセンス本文：`app/resources/licenses/MuScriptor/LICENSE`
-
-### モデル重み
-
-EarCopy AssistのGitHub Releaseは、公式の`small`、`medium`、`large`モデル重みを改変せずモデルアーカイブとして配布します。
-モデル重みには[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)が適用され、利用と再配布は非商用目的に制限されます。
-作成者はKyutaiおよびMireloです。各モデルの公式ページには、入力する音楽と生成物、法令遵守、無保証、補償に関する追加条件も掲載されています。
-入力する楽曲について、著作権その他の必要な権利または許諾を保有する必要があります。
-保証の否認はCC BY-NC 4.0第5条、同梱する表示は`app/resources/licenses/MuScriptor/MODEL_NOTICE.txt`を参照してください。
-
-- <https://huggingface.co/MuScriptor/muscriptor-small>
-- <https://huggingface.co/MuScriptor/muscriptor-medium>
-- <https://huggingface.co/MuScriptor/muscriptor-large>
-- 改変の有無：改変なし
-- small SHA-256：`bbd482c786b895cf7d8f44185073d951adae2ebb8a66f82ca84cd1f84569549c`
-- medium SHA-256：`ac80adbdf85d87231735fd948af7013441c0afced316c4e9067fd5d8a7fb97ec`
-- large SHA-256：`ac4eb6ea87dfc26b6ca6b954c6b967ab87ad4c7d08e078b25214f13ed051f397`
 
 ## Beat This!
 
-- 用途：MuScriptor 0.4.0の拍解析と発音時刻補正
+- 用途：拍と小節先頭の推定
 - モデル：`final0`（配布重みを無改変で同梱）
 - コードとモデル重みのライセンス：MIT
 - 著作権表示：Copyright (c) 2024 Institute of Computational Perception, JKU Linz, Austria
@@ -177,6 +165,7 @@ Electronの`LICENSE.electron.txt`と`LICENSES.chromium.html`を配布パッケ�
 | click | 8.4.2 | BSD-3-Clause | <https://github.com/pallets/click> |
 | colorama | 0.4.6 | BSD-3-Clause | <https://github.com/tartley/colorama> |
 | decorator | 5.3.1 | BSD-2-Clause | <https://github.com/micheles/decorator> |
+| dettato | 2.0.1 | Apache-2.0 | <https://github.com/kobimusic/dettato> |
 | einops | 0.8.2 | MIT | <https://github.com/arogoz/einops> |
 | fastapi | 0.140.0 | MIT | <https://github.com/fastapi/fastapi> |
 | filelock | 3.32.0 | MIT | <https://github.com/tox-dev/py-filelock> |
@@ -188,6 +177,7 @@ Electronの`LICENSE.electron.txt`と`LICENSES.chromium.html`を配布パッケ�
 | httpx | 0.28.1 | BSD-3-Clause | <https://github.com/encode/httpx> |
 | huggingface-hub | 1.24.0 | Apache-2.0 | <https://github.com/huggingface/huggingface_hub> |
 | idna | 3.18 | BSD-3-Clause | <https://github.com/kjd/idna> |
+| importlib-resources | 7.1.0 | Apache-2.0 | <https://github.com/python/importlib_resources> |
 | Jinja2 | 3.1.6 | BSD-3-Clause | <https://github.com/pallets/jinja> |
 | joblib | 1.5.3 | BSD-3-Clause | <https://github.com/joblib/joblib> |
 | lazy-loader | 0.5 | BSD-3-Clause | <https://github.com/scientific-python/lazy-loader> |
@@ -199,7 +189,6 @@ Electronの`LICENSE.electron.txt`と`LICENSES.chromium.html`を配布パッケ�
 | mido | 1.3.3 | MIT | <https://github.com/mido/mido> |
 | mpmath | 1.3.0 | BSD-3-Clause | <https://github.com/mpmath/mpmath> |
 | msgpack | 1.2.1 | Apache-2.0 | <https://github.com/msgpack/msgpack-python> |
-| muscriptor | 0.4.0 | MIT | <https://github.com/muscriptor/muscriptor> |
 | narwhals | 2.24.0 | MIT | <https://github.com/narwhals-dev/narwhals> |
 | networkx | 3.6.1 | BSD-3-Clause | <https://github.com/networkx/networkx> |
 | numba | 0.66.0 | BSD | <https://github.com/numba/numba> |
@@ -207,6 +196,7 @@ Electronの`LICENSE.electron.txt`と`LICENSES.chromium.html`を配布パッケ�
 | packaging | 26.2 | Apache-2.0 OR BSD-2-Clause | <https://github.com/pypa/packaging> |
 | platformdirs | 4.11.0 | MIT | <https://github.com/tox-dev/platformdirs> |
 | pooch | 1.9.0 | BSD-3-Clause | <https://github.com/fatiando/pooch> |
+| pretty-midi | 0.2.11.post0 | MIT | <https://github.com/craffel/pretty-midi> |
 | pycparser | 3.0 | BSD-3-Clause | <https://github.com/eliben/pycparser> |
 | pydantic | 2.13.4 | MIT | <https://github.com/pydantic/pydantic> |
 | pydantic-core | 2.46.4 | MIT | <https://github.com/pydantic/pydantic-core> |
@@ -222,6 +212,7 @@ Electronの`LICENSE.electron.txt`と`LICENSES.chromium.html`を配布パッケ�
 | scipy | 1.17.1 | BSD-3-Clause + bundled notices | <https://github.com/scipy/scipy> |
 | setuptools | 83.0.0 | MIT | <https://github.com/pypa/setuptools> |
 | shellingham | 1.5.4 | ISC | <https://github.com/sarugaku/shellingham> |
+| six | 1.17.0 | MIT | <https://github.com/benjaminp/six> |
 | soundfile | 0.14.0 | BSD-3-Clause; bundled libsndfile LGPL-2.1-or-later | <https://github.com/bastibe/python-soundfile> |
 | soxr | 1.1.0 | LGPL-2.1-or-later + bundled notices | <https://github.com/dofuuz/python-soxr> |
 | starlette | 1.3.1 | BSD-3-Clause | <https://github.com/Kludex/starlette> |

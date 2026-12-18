@@ -17,10 +17,8 @@ if ($null -eq $release) { throw "The CI release draft was not found." }
 if (-not $release.draft -or $release.target_commitish -ne $context.SourceCommit) {
     throw "The release draft does not match this CI source commit."
 }
-$catalog = Get-Content -LiteralPath (Join-Path $repositoryRoot "src\earcopy_service\model-downloads.json") -Raw -Encoding utf8 | ConvertFrom-Json
 $portable = "EarCopyAssist-$($context.Version)-win-x64"
 $expected = @("$portable.exe", "EarCopyAssist-$($context.Version)-copyleft-sources.zip", "RELEASE_NOTES.md", "SHA256SUMS.txt")
-foreach ($model in $catalog.models) { $expected += @($model.assets) }
 $parts = @($release.assets | Where-Object { $_.name -match "^$([regex]::Escape($portable))\.z\d{2,}$" } | ForEach-Object { $_.name })
 if ($parts.Count -lt 1) { throw "The Windows distribution volumes are missing." }
 $expected += $parts
@@ -49,9 +47,6 @@ if ($notes -ne ([string]$release.body).Trim().TrimStart([char]0xFEFF)) {
 & python (Join-Path $PSScriptRoot "release_privacy.py") --directory $assetRoot --report (Join-Path $validationRoot "release-attachments-privacy.json")
 if ($LASTEXITCODE -ne 0) { throw "Release attachment privacy verification failed." }
 & (Join-Path $repositoryRoot "app\packaging\verify-release-package.ps1")
-foreach ($model in $catalog.models) {
-    foreach ($name in $model.assets) { Remove-Item -LiteralPath (Join-Path $assetRoot $name) -Force }
-}
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repositoryRoot "app\packaging\test-zip-self-extractor.ps1") -ReleaseArchive (Join-Path $assetRoot "$portable.exe")
 if ($LASTEXITCODE -ne 0) { throw "Self-extractor acceptance tests failed." }
 

@@ -17,7 +17,7 @@ foreach ($name in @("GH_TOKEN", "GITHUB_REPOSITORY", "GITHUB_SHA")) {
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 . (Join-Path $PSScriptRoot "ci-release-context.ps1")
 $ciRelease = Get-CiReleaseContext -RequestedTag $RequestedTag
-& (Join-Path $repositoryRoot "app\packaging\verify-release-package.ps1") -CoreOnly
+& (Join-Path $repositoryRoot "app\packaging\verify-release-package.ps1")
 $package = Get-Content `
     -LiteralPath (Join-Path $repositoryRoot "app\package.json") `
     -Raw `
@@ -68,11 +68,6 @@ $requiredFiles = @(
 )
 $assetFiles = @($partFiles + $requiredFiles | Sort-Object Name)
 $assets = @($assetFiles | ForEach-Object { $_.FullName })
-$desiredAssetNames = @($assetFiles | ForEach-Object { $_.Name })
-$modelSourceAssetPattern = (
-    "^EarCopyAssist-$([regex]::Escape($package.version))-" +
-    "muscriptor-source-(small|medium|large)\.7z(\.\d{3})?$"
-)
 $releaseNotes = Join-Path $assetRoot "RELEASE_NOTES.md"
 
 $releaseJson = & gh release view $tag `
@@ -85,8 +80,8 @@ if ($releaseExists) {
         throw "Refusing to modify a published release: $tag"
     }
     $existingAssetNames = @($release.assets | ForEach-Object { $_.name })
-    if (@($existingAssetNames | Where-Object { $_ -notmatch $modelSourceAssetPattern }).Count -ne 0) {
-        throw "The staging draft must contain only validated model source inputs."
+    if ($existingAssetNames.Count -ne 0) {
+        throw "The staging draft already contains assets."
     }
     & gh release edit $tag `
         --repo $env:GITHUB_REPOSITORY `

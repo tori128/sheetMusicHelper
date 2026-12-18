@@ -1,0 +1,53 @@
+{
+  "version": "2.0.1",
+  "files": [
+    {
+      "path": "dettato/config.json",
+      "sizeBytes": 915,
+      "sha256": "d56621d0485d9372c96a5a49279217bed7848b3a6c0290af44caf9f63facb0ff",
+      "url": "https://huggingface.co/kobimusic/dettato/resolve/a0d1e354d282c4ed458b83b287065587979b053e/config.json"
+    },
+    {
+      "path": "dettato/model.safetensors",
+      "sizeBytes": 61227952,
+      "sha256": "696d22c5341c6e3df1bdb5670cb7945b65aa36f06811dfa5dfe73dc06cd53be5",
+      "url": "https://huggingface.co/kobimusic/dettato/resolve/a0d1e354d282c4ed458b83b287065587979b053e/model.safetensors"
+    },
+    {
+      "path": "dettato-evidence/config.json",
+      "sizeBytes": 251,
+      "sha256": "5052292c6442556ffc86a849842b227f8a78a31580caa69b63057b2462c769cd",
+      "url": "https://huggingface.co/kobimusic/dettato-evidence/resolve/5633f28ee330a48bc31bdd3f9f98bb1a71206141/config.json"
+    },
+    {
+      "path": "dettato-evidence/model.safetensors",
+      "sizeBytes": 19731388,
+      "sha256": "25f06767a6ad72a9d409701b11ae500bd54622b3d7ddde8dd51152a148a3833a",
+      "url": "https://huggingface.co/kobimusic/dettato-evidence/resolve/5633f28ee330a48bc31bdd3f9f98bb1a71206141/model.safetensors"
+    },
+    {
+      "path": "dettato-grouper/config.json",
+      "sizeBytes": 2229,
+      "sha256": "025e37426753b3b6b648d905d004bad94d4bce49f81511d7125fc37dd468e667",
+      "url": "https://huggingface.co/kobimusic/dettato-grouper/resolve/5a94cea2329f53228d7bcf1fd6a9f8d9778cc75b/config.json"
+    },
+    {
+      "path": "dettato-grouper/model.safetensors",
+      "sizeBytes": 11603972,
+      "sha256": "4d46f18dc59201d4392b5ee31a3e0640ea89268cf1fa7b8b087dcd910193e07c",
+      "url": "https://huggingface.co/kobimusic/dettato-grouper/resolve/5a94cea2329f53228d7bcf1fd6a9f8d9778cc75b/model.safetensors"
+    },
+    {
+      "path": "dettato-drums/config.json",
+      "sizeBytes": 1539,
+      "sha256": "99e1e546a015c9527cde1e58d52e0a6f00ba41f375c685604abd54dd4a0b61e2",
+      "url": "https://huggingface.co/kobimusic/dettato-drums/resolve/97801f2328e32e4c87b12586aa81121f62cacacb/config.json"
+    },
+    {
+      "path": "dettato-drums/model.safetensors",
+      "sizeBytes": 20195244,
+      "sha256": "fbdf6243f721dc2e445270671a9361104028d331b6b9d4641ce24102cdef9613",
+      "url": "https://huggingface.co/kobimusic/dettato-drums/resolve/97801f2328e32e4c87b12586aa81121f62cacacb/model.safetensors"
+    }
+  ]
+}

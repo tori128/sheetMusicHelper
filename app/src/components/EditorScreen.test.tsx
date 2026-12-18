@@ -15,7 +15,6 @@ import { projectStore } from "../store/project-store";
 import type { DesktopApi, ModelProfile } from "../types";
 import { EditorScreen } from "./EditorScreen";
 
-const renderSpectralComparisonWav = vi.hoisted(() => vi.fn());
 
 function createPlaybackClient(
   overrides: Record<string, unknown> = {},
@@ -40,15 +39,6 @@ vi.mock("opensheetmusicdisplay", () => ({
   },
 }));
 
-vi.mock("../spectral-difference", async () => {
-  const actual = await vi.importActual<typeof import("../spectral-difference")>(
-    "../spectral-difference",
-  );
-  return {
-    ...actual,
-    renderSpectralComparisonWav,
-  };
-});
 
 vi.mock("../services/transcription-controller", () => ({
   startProjectTranscription: vi.fn().mockResolvedValue(undefined),
@@ -62,7 +52,6 @@ vi.mock("./PianoRollCanvas", () => ({
     durationSec,
     playheadSec,
     editingLocked,
-    spectralDifferences,
     onSeek,
   }: {
     followPlayhead: boolean;
@@ -70,7 +59,6 @@ vi.mock("./PianoRollCanvas", () => ({
     durationSec: number;
     playheadSec: number;
     editingLocked: boolean;
-    spectralDifferences: readonly { value: number }[];
     onSeek(timeSec: number): void;
   }) => (
     <div
@@ -79,7 +67,6 @@ vi.mock("./PianoRollCanvas", () => ({
       data-duration={String(durationSec)}
       data-playhead={String(playheadSec)}
       data-editing-locked={String(editingLocked)}
-      data-spectral-differences={String(spectralDifferences.length)}
       data-chords={chordSpans
         .map((chord) => `${chord.measureNumber}:${chord.label}`)
         .join(",")}
@@ -97,10 +84,6 @@ function createChordProject(status: "completed" | "cancelled" | null) {
     value: {
       getLocalAudioUrl: vi.fn().mockResolvedValue("file:///audio.wav"),
       loadSoundFont: vi.fn().mockResolvedValue(new Uint8Array([1])),
-      writeSpectralAnalysisAudio: vi
-        .fn()
-        .mockResolvedValue("D:\\cache\\spectral.wav"),
-      deleteSpectralAnalysisAudio: vi.fn().mockResolvedValue(undefined),
     } as unknown as DesktopApi,
   });
   projectStore.createProject({
@@ -196,6 +179,11 @@ function createCompletedSeparatedProject() {
     numerator: 4,
     denominator: 4,
     mode: "separated",
+    separatedSettings: {
+      drumOnsetGuide: true,
+      timingGuideNoteFilter: true,
+      velocityFromStemAmplitude: true,
+    },
     model: separatedModel,
     preset: {
       id: "preset",
@@ -268,7 +256,6 @@ function createCompletedSeparatedProject() {
 describe("EditorScreen timing controls", () => {
   afterEach(() => {
     cleanup();
-    renderSpectralComparisonWav.mockReset();
     window.localStorage.removeItem("earcopy-original-volume");
     if (projectStore.getSnapshot().project !== null) {
       projectStore.closeProject();
@@ -960,145 +947,6 @@ describe("EditorScreen timing controls", () => {
         expect.arrayContaining([expect.objectContaining({ type: "piano", solo })]),
       );
     }
-  });
-
-  it("updates and displays beat-level differences on request", async () => {
-    const state = createChordProject("completed");
-    const result = {
-      intervals: [
-        {
-          startSec: 0,
-          endSec: 0.5,
-          measureNumber: 1,
-          beatInMeasure: 1,
-          value: 0.25,
-        },
-      ],
-      minimum: 0.25,
-      maximum: 0.25,
-    };
-    renderSpectralComparisonWav.mockResolvedValue(new Uint8Array([1, 2, 3]));
-    const calculateSpectralDifference = vi.fn().mockResolvedValue(result);
-    render(
-      <EditorScreen
-        client={createPlaybackClient({ calculateSpectralDifference })}
-        project={state.project!}
-        hasUnsavedChanges={state.hasUnsavedChanges}
-        model={null}
-        job={state.job}
-        transcriptionMode={state.transcriptionMode}
-        selectedNoteIds={state.selectedNoteIds}
-        canUndo={state.canUndo}
-        canRedo={state.canRedo}
-      />,
-    );
-
-    const updateButton = await screen.findByRole("button", {
-      name: "不一致度の表示を更新",
-    });
-    expect(calculateSpectralDifference).not.toHaveBeenCalled();
-    fireEvent.click(updateButton);
-    await waitFor(() => expect(calculateSpectralDifference).toHaveBeenCalled());
-    expect(calculateSpectralDifference).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourcePaths: ["D:\\audio.wav"],
-        synthesizedPath: "D:\\cache\\spectral.wav",
-        bpm: 120,
-      }),
-    );
-    expect(window.desktopApi.deleteSpectralAnalysisAudio).toHaveBeenCalledWith(
-      "D:\\cache\\spectral.wav",
-    );
-    expect(screen.getByTestId("piano-roll")).toHaveAttribute(
-      "data-spectral-differences",
-      "1",
-    );
-    expect(screen.getByText(/原音との差 \(全パート\)/)).toBeVisible();
-  });
-
-  it("updates a stale difference display only after another request", async () => {
-    const state = createChordProject(null);
-    const result = {
-      intervals: [
-        {
-          startSec: 0,
-          endSec: 0.5,
-          measureNumber: 1,
-          beatInMeasure: 1,
-          value: 0.25,
-        },
-      ],
-      minimum: 0.25,
-      maximum: 0.25,
-    };
-    let resolveFirstCalculation: (value: typeof result) => void = () => {};
-    renderSpectralComparisonWav.mockResolvedValue(new Uint8Array([1, 2, 3]));
-    const calculateSpectralDifference = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<typeof result>((resolve) => {
-            resolveFirstCalculation = resolve;
-          }),
-      )
-      .mockResolvedValue(result);
-    const { rerender } = render(
-      <EditorScreen
-        client={createPlaybackClient({ calculateSpectralDifference })}
-        project={state.project!}
-        hasUnsavedChanges={state.hasUnsavedChanges}
-        model={null}
-        job={state.job}
-        transcriptionMode={state.transcriptionMode}
-        selectedNoteIds={state.selectedNoteIds}
-        canUndo={state.canUndo}
-        canRedo={state.canRedo}
-      />,
-    );
-
-    const updateButton = await screen.findByRole("button", {
-      name: "不一致度の表示を更新",
-    });
-    fireEvent.click(updateButton);
-    await waitFor(() => expect(calculateSpectralDifference).toHaveBeenCalledOnce());
-
-    const trackId = projectStore.getSnapshot().project!.tracks[0].id;
-    projectStore.applyJobEvent({
-      type: "note",
-      id: "note-72",
-      sourceInstrumentId: "acoustic_piano",
-      trackId,
-      pitch: 72,
-      rawStartSec: 2,
-      rawEndSec: 3,
-      startSec: 2,
-      endSec: 3,
-      velocity: 100,
-    });
-    const updated = projectStore.getSnapshot();
-    rerender(
-      <EditorScreen
-        client={createPlaybackClient({ calculateSpectralDifference })}
-        project={updated.project!}
-        hasUnsavedChanges={updated.hasUnsavedChanges}
-        model={null}
-        job={updated.job}
-        transcriptionMode={updated.transcriptionMode}
-        selectedNoteIds={updated.selectedNoteIds}
-        canUndo={updated.canUndo}
-        canRedo={updated.canRedo}
-      />,
-    );
-    resolveFirstCalculation(result);
-
-    await waitFor(() => expect(updateButton).toBeEnabled());
-    expect(calculateSpectralDifference).toHaveBeenCalledOnce();
-    expect(screen.getByTestId("piano-roll")).toHaveAttribute(
-      "data-spectral-differences",
-      "0",
-    );
-    fireEvent.click(updateButton);
-    await waitFor(() => expect(calculateSpectralDifference).toHaveBeenCalledTimes(2));
   });
 
   it("follows playback, fits and shifts all notes", async () => {

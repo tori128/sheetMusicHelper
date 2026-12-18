@@ -6,41 +6,23 @@
 
 Select Japanese, English, or Chinese from the language control at the top of the new-project screen or in **設定 (Settings)**.
 
-### Download a transcription model
-
-MuScriptor medium is the default transcription model. Review the model terms on first launch.
-
-1. Select **mediumモデルを取得 (Download medium model)** on the new-project screen.
-2. Review the download size and required free space, then select **取得して使用 (Download and use)**.
-3. When the download completes, the model is registered and selected automatically.
-
-During downloading, the dialog shows received bytes and percentage. It identifies verification, split-file assembly, extraction, and registration while those stages are running.
-
-Add small or large by choosing a model in **モデルを取得 (Download model)**.
-Models are saved under `models/muscriptor/<variant>/` beside `EarCopyAssist.exe` and can be used offline after downloading.
-Register a model you already have with **ファイルから追加 (Add from file)**.
 
 ### Transcribe audio
 
-![Project](assets/project.png)
+1. Launch `EarCopyAssist.exe` and select a WAV, MP3, FLAC, Ogg, M4A, or AAC file.
+2. Enter a project name and select the processing mode, inference backend, and time signature.
+3. Select **Start transcription**. The bundled Dettato models detect instruments automatically.
 
-1. Select a WAV, MP3, FLAC, Ogg, M4A, or AAC file with **音源ファイルを選択 (Select audio file)**.
-2. Choose the project name, instrument-selection method, MuScriptor model, processing mode, transcription mode, inference backend, and time signature.
-3. Select **採譜を開始 (Start transcription)**.
+Beat This! estimates the BPM, downbeat position, and meter. The application rounds the estimated BPM to an integer.
+For variable-tempo audio, editing and export use the average BPM throughout the song.
+If the beat estimate is unavailable, enter the BPM and time signature.
+When the detected beat grid and the note onsets agree, the application corrects a common onset delay of up to 40 ms using at least 40 distinct onsets.
 
-The application estimates BPM, downbeat position, and meter with MuScriptor 0.4.0 and Beat This! final0 when an audio file is selected.
-For recordings with tempo changes, it uses an average BPM. The piano roll and exports use the same BPM throughout the recording.
-If too few beats can be detected, enter BPM and meter to start transcription.
-When transcription completes and beat analysis succeeded, a common onset-time offset is corrected for each transcription input.
-Correction follows MuScriptor's conditions, including at least 40 distinct onset times and an absolute correction of at most 40 ms.
-Completed results appear while transcription continues.
-
-| Setting | Recommended | Choices |
-|---|---|---|
-| Instrument selection | **編成プリセット (Ensemble preset)** | **編成プリセット** uses the specified instrument group as transcription candidates. **自動推定 (Automatic detection)** detects instruments and creates up to 16 tracks. |
-| Processing mode | **音源分離してから採譜 (Transcribe after source separation)** | **直接採譜 (Direct transcription)** transcribes the source audio. **音源分離してから採譜** transcribes separated components individually and combines the results. |
-| Transcription mode | **高精度 (High accuracy)** | **高速 (Fast)** processes multiple sections in parallel on a GPU, but notes or instrument recognition can change at section boundaries. |
-| Inference backend | `Auto` | `Auto` prefers CUDA and uses the CPU when CUDA is unavailable. |
+| Setting | Options |
+|---|---|
+| Processing mode | Transcribe directly or transcribe each separated stem and combine the results |
+| Inference backend | Auto, CPU, or CUDA. Auto uses CUDA when available |
+| Drum transcription | Direct transcription requires input at 40 kHz or above. Separated audio uses 44.1 kHz |
 
 #### Transcribe after source separation
 
@@ -66,6 +48,8 @@ After the download completes, **音源分離してから採譜 (Transcribe after
 Place one other BS-RoFormer weight in `models\\bs-roformer\\sw-fixed` with the YAML configuration file for that weight. The YAML `training.instruments` list must contain the component names produced by the model from `drums`, `bass`, `vocals`, `other`, `piano`, and `guitar`.
 
 ##### Available options
+
+Drum addition is off by default for new projects.
 
 | Setting | Recommended default | Effect |
 |---|---|---|
@@ -121,14 +105,6 @@ Select a transcription track's **S** button to display only the tracks selected 
 
 **全体 (All)** repeats the complete playback range.
 For A-B repeat, select the start position and set **A**, select the end position and set **B**, then enable **A-B**.
-
-### Difference from source audio
-
-Select **不一致度の表示 (Difference display) > 更新 (Update)** to compare the visible transcription with the source audio or selected separated component and color each beat by its difference value.
-A higher difference is displayed closer to red, and a lower difference is displayed closer to green.
-The value includes timbre differences between the recording and SoundFont playback, so a high value does not by itself prove that the transcription is incorrect.
-
-![Difference display](assets/diff_origin.png)
 
 ### Note editing
 

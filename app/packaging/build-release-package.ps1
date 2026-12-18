@@ -245,21 +245,21 @@ $forbiddenWeightExtensions = @(
     ".th",
     ".gguf"
 )
+$modelRoot = Join-Path $portableStage "resources\models"
+& python (Join-Path $repositoryRoot "scripts\verify_bundled_models.py") --models-directory $modelRoot
+if ($LASTEXITCODE -ne 0) { throw "Bundled model verification failed." }
+$modelManifest = Get-Content -LiteralPath (Join-Path $repositoryRoot "src\earcopy_service\dettato-models.json") -Raw -Encoding utf8 | ConvertFrom-Json
+$allowedWeights = @((Join-Path $modelRoot "beat-this\final0.ckpt"))
+foreach ($file in $modelManifest.files) {
+    $allowedWeights += Join-Path (Join-Path $modelRoot "dettato") $file.path.Replace("/", "\")
+}
 $unexpectedWeights = @(
     Get-ChildItem -LiteralPath $portableStage -Recurse -File |
         Where-Object {
             $_.Extension.ToLowerInvariant() -in $forbiddenWeightExtensions -and
-            $_.FullName -ne (Join-Path $portableStage "resources\models\beat-this\final0.ckpt")
+            $_.FullName -notin $allowedWeights
         }
 )
-$beatModelPath = Join-Path $portableStage "resources\models\beat-this\final0.ckpt"
-if (
-    (Get-Item -LiteralPath $beatModelPath).Length -ne 81058141 -or
-    (Get-FileHash -LiteralPath $beatModelPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne
-        "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331"
-) {
-    throw "Beat This! final0 checksum does not match."
-}
 if ($unexpectedWeights.Count -ne 0) {
     $paths = $unexpectedWeights.FullName -join [Environment]::NewLine
     throw "Unexpected model weights found in the release package:`n$paths"
@@ -281,7 +281,10 @@ $requiredPortableFiles = @(
     "resources\licenses\THIRD_PARTY_NOTICES.md",
     "resources\licenses\THIRD_PARTY_NOTICES.en.md",
     "resources\licenses\MuseScore_General\LICENSE.md",
-    "resources\licenses\MuScriptor\MODEL_NOTICE.txt",
+    "resources\licenses\Dettato\LICENSE",
+    "resources\licenses\Dettato\NOTICE",
+    "resources\licenses\Dettato\MODEL_SOURCES.txt",
+    "resources\licenses\Beat_Grid\LICENSE",
     "resources\backend\earcopy_service.exe",
     "resources\backend\_internal\tools\ffmpeg.exe",
     "resources\backend\_internal\tools\ffprobe.exe",

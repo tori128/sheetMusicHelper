@@ -21,15 +21,15 @@ describe("model download progress", () => {
       { type: "complete", result: profile },
     ])));
     const progress = vi.fn();
-    await expect(client.downloadModel("medium", progress)).resolves.toEqual(profile);
+    await expect(client.downloadStemSeparationModel(true, progress)).resolves.toEqual(profile);
     expect(progress.mock.calls.map(call => call[0])).toEqual([first, second]);
   });
   it("propagates a download failure", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([{ type: "error", message: "受信に失敗しました", status: 400 }])));
-    await expect(client.downloadModel("small", vi.fn())).rejects.toThrow("受信に失敗しました");
+    await expect(client.downloadStemSeparationModel(true, vi.fn())).rejects.toThrow("受信に失敗しました");
   });
   it("rejects a stream that ends before a completion event", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([])));
-    await expect(client.downloadModel("large", vi.fn())).rejects.toBeInstanceOf(ApiError);
+    await expect(client.downloadStemSeparationModel(true, vi.fn())).rejects.toBeInstanceOf(ApiError);
   });
 });

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopApi } from "./types";
 
@@ -48,7 +48,7 @@ vi.mock("./components/EditorScreen", () => ({
 import App from "./App";
 import { projectStore } from "./store/project-store";
 
-describe("App startup terms", () => {
+describe("App startup", () => {
   const getServiceConnection = vi.fn(async () => ({
     baseUrl: "http://127.0.0.1:12345",
     token: "test-token",
@@ -70,36 +70,16 @@ describe("App startup terms", () => {
     cleanup();
   });
 
-  it("starts the backend only after the terms are accepted", async () => {
+  it("opens the new-project screen on startup", async () => {
     render(<App />);
-
-    expect(
-      screen.getByRole("heading", { name: "MuScriptorモデルの利用条件" }),
-    ).toBeInTheDocument();
-    expect(getServiceConnection).not.toHaveBeenCalled();
-
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: "上記の利用条件を確認し、同意します",
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "同意して起動" }));
 
     await waitFor(() => expect(getServiceConnection).toHaveBeenCalledOnce());
     expect(await screen.findByText("新規プロジェクト画面")).toBeInTheDocument();
   });
 
-  it("quits without starting the backend", () => {
+  it("publishes project changes and saves to the desktop close confirmation", async () => {
     render(<App />);
-
-    fireEvent.click(screen.getByRole("button", { name: "終了" }));
-
-    expect(quitApplication).toHaveBeenCalledOnce();
-    expect(getServiceConnection).not.toHaveBeenCalled();
-  });
-
-  it("publishes project changes and saves to the desktop close confirmation", () => {
-    render(<App />);
+    await screen.findByText("新規プロジェクト画面");
     const publish = window.desktopApi.setUnsavedChanges;
     expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({
       hasUnsavedChanges: false,

@@ -19,34 +19,13 @@
 ```powershell
 uv sync --extra dev
 uv run python scripts/download_beat_model.py
+uv run python scripts/download_dettato_models.py
 
 cd app
 npm ci
 ```
 
-実モデルは作業環境の`models/`へ配置する。MuScriptorの3モデルはGit追跡対象にせず、
-Windows本体パッケージとは別のモデル自己解凍ZIPとして作成する。アプリはこの配布物を取得し、
-サイズとSHA-256を検証して`models/muscriptor/`へ展開・登録する。標準モデルはmediumである。
-取得元とモデルの検証値は`src/earcopy_service/model-downloads.json`で管理し、配布前検査でも同じ値を使用する。
-BS-RoFormer SW FixedはWindows本体パッケージへ同梱しない。
-拍解析用のBeat This! final0は`models/beat-this/final0.ckpt`へ取得し、ビルド時に
-81,058,141 bytesとSHA-256を検証してWindows本体の`resources/models/beat-this/`へ同梱する。
-未配置の場合は、新規プロジェクト画面でライセンス`Unknown`、配布ページ、
-699,412,152 bytes、保存先、SHA-256を表示する。利用者が警告を確認した後、
-ローカルPythonサービスは配布URLから一時ファイルへ取得し、ファイルサイズと
-SHA-256が一致した場合だけ`models/bs-roformer/sw-fixed/`へ配置する。
-
-```text
-models/
-├─ muscriptor/
-│  ├─ small/
-│  ├─ medium/
-│  └─ large/
-├─ beat-this/
-│  └─ final0.ckpt
-└─ bs-roformer/
-   └─ sw-fixed/
-```
+`models/`に置いた[Dettato 2.0.1](https://github.com/kobimusic/dettato/tree/v2.0.1)の4モデルとBeat This! final0を、ビルド時に検証して同梱する。Dettatoの取得先、サイズ、SHA-256は`src/earcopy_service/dettato-models.json`で管理する。BS-RoFormer SW Fixedは別途取得する。取得画面にはライセンスの状態、サイズ、保存先、SHA-256を表示する。
 
 ## リポジトリ構成
 
@@ -82,6 +61,10 @@ npm run dist:local
 配置する場合は`npm run install:local`を実行する。実行に必要なファイルはビルド出力
 フォルダーから移動される。配置後はリポジトリ直下の`EarCopyAssist.exe`から起動する。
 
+### 同梱モデルを検証する
+
+`uv run python scripts/download_dettato_models.py`で不足しているファイルを取得し、8件のサイズとSHA-256を照合する。配布版は`resources/models/dettato/`の4モデルを読み込む。直接採譜と音源分離後採譜のどちらでも楽器を自動推定する。
+
 ## 実行構成
 
 ```mermaid
@@ -91,7 +74,7 @@ flowchart LR
     C -->|preload経由の接続情報| B
     B --> D[音声変換とテンポ解析]
     B --> E[音源分離]
-    B --> F[MuScriptor採譜]
+    B --> F[採譜]
     D --> G[プロジェクト]
     E --> F
     F --> G
@@ -137,11 +120,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File app/packaging/test-zip-self-
 実モデルによるCUDA採譜:
 
 ```powershell
-uv run python scripts/smoke_transcribe.py `
-  --backend CUDA `
-  --dtype float16 `
-  --model models/muscriptor/small/model.safetensors `
-  --audio path/to/audio.wav
+uv run python scripts/smoke_transcribe.py --backend CUDA --audio path/to/audio.wav
 ```
 
 実モデルによる音源分離:
@@ -203,7 +182,7 @@ MuScriptor 0.4.0の再測定と発音時刻補正の条件は
 - 解析用音声、分離音源、採譜結果のキャッシュは、種類ごとに最終使用10件を保持する。
   キャッシュを再利用した場合は最終使用時刻を更新し、現行形式と異なる分離音源を削除する。
 - 終了回帰試験はElectronと内蔵サービスの残留プロセス数が0であることを確認する。
-- リポジトリのモデル重みと、配布物のMuScriptorおよび検証済みBeat This! final0以外のモデル重み、利用者の音源、`UserData`、秘密鍵、
+- リポジトリのモデル重みと、配布物の検証済みDettatoとBeat This! final0以外のモデル重み、利用者の音源、`UserData`、秘密鍵、
   トークン、Windows SID、電話番号、利用者ディレクトリの絶対パスの検出数が0であることを
   確認する。
 - 検証報告には、実行したコマンド、終了コード、成功件数、失敗件数を記載する。
@@ -226,7 +205,7 @@ MuScriptor 0.4.0の再測定と発音時刻補正の条件は
 ```powershell
 git diff --check
 git ls-files models
-git check-ignore -v models/muscriptor/small/model.safetensors
+git check-ignore -v models/dettato/dettato/model.safetensors
 git check-ignore -v models/bs-roformer/sw-fixed/BS-Rofo-SW-Fixed.ckpt
 git check-ignore -v models/beat-this/final0.ckpt
 ```

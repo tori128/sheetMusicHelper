@@ -403,9 +403,9 @@ def test_notices_identify_bundled_assets_and_redistribution_constraints() -> Non
         encoding="utf-8"
     )
     for required_text in (
-        "CC BY-NC 4.0",
+        "Apache-2.0",
         "Copyright (c) 2026 Kyutai x Mirelo",
-        "https://github.com/muscriptor/muscriptor",
+        "https://github.com/kobimusic/dettato/tree/v2.0.1",
         "初期版で参照した範囲：音符イベント表示、ピアノロール、原音・SoundFont同期再生の設計",
         "モデル重みのライセンス表示：`Unknown`",
         "699412152",
@@ -435,8 +435,8 @@ def test_notices_identify_bundled_assets_and_redistribution_constraints() -> Non
         compact_notices
     )
     assert "Copyright (c) 2026 Kyutai x Mirelo" in compact_notices
-    assert "MuScriptor/LICENSE" in compact_notices
-    assert "MuScriptor/MODEL_NOTICE.txt" in compact_notices
+    assert "Dettato/LICENSE" in compact_notices
+    assert "Dettato/NOTICE" in compact_notices
     assert "bundled without modification" in compact_notices
     assert "BS-RoFormer SW Fixed model weight (not bundled)" in (
         compact_notices
@@ -449,47 +449,15 @@ def test_notices_identify_bundled_assets_and_redistribution_constraints() -> Non
         compact_notices
     )
 
-    muscriptor_license = (
-        REPOSITORY_ROOT
-        / "app"
-        / "resources"
-        / "licenses"
-        / "MuScriptor"
-        / "LICENSE"
-    ).read_text(encoding="utf-8")
-    assert "Copyright (c) 2026 Kyutai x Mirelo" in muscriptor_license
-    assert "Permission is hereby granted" in muscriptor_license
-
-    muscriptor_notice = (
-        REPOSITORY_ROOT
-        / "app"
-        / "resources"
-        / "licenses"
-        / "MuScriptor"
-        / "README.md"
-    ).read_text(encoding="utf-8")
-    assert "https://github.com/muscriptor/muscriptor" in muscriptor_notice
-    assert "official MuScriptor Web UI" in muscriptor_notice
-
-    model_notice = (
-        REPOSITORY_ROOT
-        / "app"
-        / "resources"
-        / "licenses"
-        / "MuScriptor"
-        / "MODEL_NOTICE.txt"
-    ).read_text(encoding="utf-8")
-    for required_text in (
-        "Creators: Kyutai and Mirelo",
-        "https://creativecommons.org/licenses/by-nc/4.0/",
-        "Warranty disclaimer: Section 5",
-        "https://huggingface.co/MuScriptor/muscriptor-small",
-        "https://huggingface.co/MuScriptor/muscriptor-medium",
-        "https://huggingface.co/MuScriptor/muscriptor-large",
-        "without modification",
-    ):
-        assert required_text in model_notice
-
+    licenses = REPOSITORY_ROOT / "app" / "resources" / "licenses"
+    assert "Apache License" in (licenses / "Dettato" / "LICENSE").read_text(encoding="utf-8")
+    assert "Copyright 2026 KobiMusic" in (licenses / "Dettato" / "NOTICE").read_text(encoding="utf-8")
+    assert "Copyright (c) 2026 Kyutai x Mirelo" in (licenses / "Beat_Grid" / "LICENSE").read_text(encoding="utf-8")
+    manifest = json.loads((REPOSITORY_ROOT / "src/earcopy_service/dettato-models.json").read_text(encoding="utf-8"))
+    sources = (licenses / "Dettato" / "MODEL_SOURCES.txt").read_text(encoding="utf-8")
+    for file in manifest["files"]:
+        assert file["url"] in sources
+        assert file["sha256"] in sources
 
 def test_notice_versions_match_lockfiles() -> None:
     japanese = (REPOSITORY_ROOT / "THIRD_PARTY_NOTICES.md").read_text(
@@ -601,7 +569,7 @@ def test_portable_build_includes_release_documents() -> None:
     assert "release-staging" in scripts["dist:win"]
     assert "promote-packaged-build.ps1" in scripts["dist:win"]
     assert "assert:app-stopped" in scripts["package:release"]
-    assert "verify-release-package.ps1 -CoreOnly" in scripts["package:release"]
+    assert "verify-release-package.ps1" in scripts["package:release"]
     assert "assert:app-stopped" in scripts["smoke:packaged"]
     assert "verify-release-package.ps1" in scripts["verify:release"]
     assert package["build"]["win"]["icon"] == "resources/icon.ico"
@@ -645,51 +613,31 @@ def test_portable_build_includes_release_documents() -> None:
         "../THIRD_PARTY_NOTICES.en.md"
     )
     assert "models/muscriptor" not in resources
-    model_verifier = (
-        REPOSITORY_ROOT
-        / "app"
-        / "packaging"
-        / "verify-muscriptor-models.ps1"
-    ).read_text(encoding="utf-8")
-    for required_text in (
-        "model-downloads.json",
-        "weightSizeBytes",
-        "weightSha256",
-        "configSha256",
-        'model_type -ne "muscriptor"',
-        "model.safetensors",
-        "config.json",
-        '[ValidateSet("small", "medium", "large")]',
-    ):
-        assert required_text in model_verifier
-    catalog = json.loads(
-        (REPOSITORY_ROOT / "src" / "earcopy_service" / "model-downloads.json").read_text(encoding="utf-8")
+    bundled = next(
+        entry for entry in package["build"]["extraResources"]
+        if entry["to"] == "models/dettato"
     )
-    assert {model["variant"]: model["weightSizeBytes"] for model in catalog["models"]} == {
-        "small": 411888600,
-        "medium": 1228144472,
-        "large": 5465642136,
-    }
+    manifest = json.loads((REPOSITORY_ROOT / "src/earcopy_service/dettato-models.json").read_text(encoding="utf-8"))
+    assert bundled["from"] == "../models/dettato"
+    assert bundled["filter"] == [file["path"] for file in manifest["files"]]
+    assert len(manifest["files"]) == 8
+    assert sum(file["sizeBytes"] for file in manifest["files"] if file["path"].endswith(".safetensors")) == 112_758_556
+
     assert "licenses/DISTRIBUTION.md" not in resources
 
     packaged_smoke_test = (
         REPOSITORY_ROOT / "app" / "scripts" / "smoke-packaged.cjs"
     ).read_text(encoding="utf-8")
-    for required_text in (
-        'const bundledMuScriptorVariants = ["small", "medium", "large"]',
-        "MuScriptor ${variant}が本体アーカイブに含まれています",
-        'console.log("packaged-muscriptor-models: absent")',
-    ):
-        assert required_text in packaged_smoke_test
-    assert "statSync(weightPath).size" not in packaged_smoke_test
-    assert "EARCOPY_SMOKE_REQUIRE_MODELS" not in packaged_smoke_test
+    assert "packaged-dettato-models: verified" in packaged_smoke_test
+    assert "dettato-models.json" in packaged_smoke_test
+    assert "EARCOPY_SMOKE_REQUIRE_MODELS" in packaged_smoke_test
 
     specification = (
         REPOSITORY_ROOT / "app" / "packaging" / "earcopy_service.spec"
     ).read_text(encoding="utf-8")
-    assert '"model-downloads.json"' in specification
+    assert '"dettato-models.json"' in specification
     for distribution in (
-        "muscriptor",
+        "dettato",
         "beat-this",
         "rotary-embedding-torch",
         "torch",
@@ -698,12 +646,10 @@ def test_portable_build_includes_release_documents() -> None:
         assert f'"{distribution}"' in specification
     assert '"demucs"' not in specification
     assert "collect_distribution_licenses" in specification
-    assert "excluded_muscriptor_media_extensions" in specification
-    for extension in (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"):
-        assert f'"{extension}"' in specification
+    assert 'excludes=["pytest", "__main__", "muscriptor"]' in specification
     assert '"ffmpeg-lgpl" / "bin"' in specification
     assert '"libsndfile-lgpl" / "bin"' in specification
-    assert "libsndfile_binaries + muscriptor_binaries" in specification
+    assert "libsndfile_binaries + media_binaries" in specification
     assert 'shutil.which("ffmpeg")' not in specification
 
     build_script = (
@@ -773,7 +719,7 @@ def test_portable_build_includes_release_documents() -> None:
         "SHA256SUMS.txt",
         "BUILD_INFO.txt",
         "Source commit:",
-        "model weights",
+        "verify_bundled_models.py",
         "UserData",
         "githubAssetLimit",
         "Test-ZipSelfExtractor",
@@ -808,10 +754,6 @@ def test_portable_build_includes_release_documents() -> None:
         "${SOURCE_COMMIT}",
         "win-x64.zxx",
         "win-x64.exe",
-        "muscriptor-small.exe",
-        "muscriptor-medium.exe",
-        "muscriptor-large.z01",
-        "muscriptor-large.exe",
         "自己解凍ZIP",
         "README.md",
         "docs/USER_GUIDE.md",
@@ -861,15 +803,7 @@ def test_ci_and_native_build_configuration() -> None:
         "environment: windows-release",
         "actions/cache/restore",
         "actions/cache/save",
-        "prepare-muscriptor-models:",
-        "needs: prepare-muscriptor-models",
-        "restore_ci_muscriptor_model_source.ps1",
-        "remove_ci_muscriptor_model_sources.ps1",
-        "publish-muscriptor-models:",
-        "publish_ci_muscriptor_model.ps1",
-        "muscriptor-small-${{ runner.os }}",
-        "muscriptor-medium-${{ runner.os }}",
-        "muscriptor-large-${{ runner.os }}",
+        "scripts/download_dettato_models.py",
         "steps.setup_msys2.outputs.msys2-location",
         "EARCOPY_MSYS2_ROOT",
         "cleanup_ci_release_build.ps1 -Phase BeforeBuild",
@@ -895,29 +829,7 @@ def test_ci_and_native_build_configuration() -> None:
     assert "MUSCRIPTOR_MODEL_ROOT" not in release_workflow
     assert "earcopy-release" not in release_workflow
 
-    model_publisher = (
-        REPOSITORY_ROOT / "scripts" / "publish_ci_muscriptor_model.ps1"
-    ).read_text(encoding="utf-8")
-    for required_text in (
-        '[ValidateSet("small", "medium", "large")]',
-        "verify-muscriptor-models.ps1",
-        "HardLink",
-        "tar.exe -a -c -f $completeArchive $portableName",
-        "Split-ZipSelfExtractorArchive",
-        "New-ZipSelfExtractor",
-        "Test-ZipSelfExtractor",
-        "gh release upload",
-        "SHA256SUMS.txt",
-        "Refusing to modify a published release",
-        '"models\\muscriptor\\$Variant"',
-    ):
-        assert required_text in model_publisher
-    assert not (
-        REPOSITORY_ROOT / "scripts" / "stage_ci_muscriptor_models.ps1"
-    ).exists()
-    assert not (
-        REPOSITORY_ROOT / "scripts" / "download_ci_muscriptor_models.py"
-    ).exists()
+    assert "muscriptor" not in release_workflow.lower()
 
     self_extractor = (
         REPOSITORY_ROOT / "app" / "packaging" / "ZipSelfExtractor.cs"
@@ -932,36 +844,6 @@ def test_ci_and_native_build_configuration() -> None:
     ):
         assert required_text in self_extractor
 
-    source_preparer = (
-        REPOSITORY_ROOT / "scripts" / "prepare_muscriptor_release_sources.ps1"
-    ).read_text(encoding="utf-8")
-    for required_text in (
-        "verify-muscriptor-models.ps1",
-        '"small", "medium", "large"',
-        '"-t7z", "-mx=0"',
-        '"-v1800m"',
-        '"model.safetensors", "config.json"',
-        "$SevenZipExecutable t $testArchive",
-    ):
-        assert required_text in source_preparer
-
-    source_restorer = (
-        REPOSITORY_ROOT / "scripts" / "restore_ci_muscriptor_model_source.ps1"
-    ).read_text(encoding="utf-8")
-    for required_text in (
-        "gh release download",
-        "muscriptor-source-$Variant.7z",
-        "$sevenZipPath t $testArchive",
-        "$sevenZipPath x $testArchive",
-        "verify-muscriptor-models.ps1",
-    ):
-        assert required_text in source_restorer
-
-    source_remover = (
-        REPOSITORY_ROOT / "scripts" / "remove_ci_muscriptor_model_sources.ps1"
-    ).read_text(encoding="utf-8")
-    assert "gh release delete-asset" in source_remover
-    assert "muscriptor-source-(small|medium|large)" in source_remover
 
     ci_workflow = (
         REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
@@ -1039,9 +921,7 @@ def test_ci_and_native_build_configuration() -> None:
         '[ValidateSet("BeforeBuild", "BeforeDesktopPackaging", "AfterPackaging")]',
         "GITHUB_ACTIONS",
         "GITHUB_WORKSPACE",
-        "models\\muscriptor\\small\\model.safetensors",
-        "models\\muscriptor\\medium\\model.safetensors",
-        "models\\muscriptor\\large\\model.safetensors",
+        "dettato-models.json",
         "Refusing to remove a path outside the repository",
     ):
         assert required_text in cleanup
@@ -1055,7 +935,7 @@ def test_ci_and_native_build_configuration() -> None:
         "--draft",
         "gh release upload",
         "SHA256SUMS.txt",
-        "muscriptor-source-(small|medium|large)",
+        "The staging draft already contains assets.",
     ):
         assert required_text in release_publisher
 
@@ -1089,10 +969,6 @@ if ($errors.Count -ne 0) {
         REPOSITORY_ROOT / "scripts" / "build_libsndfile_lgpl.ps1",
         REPOSITORY_ROOT / "scripts" / "cleanup_ci_release_build.ps1",
         REPOSITORY_ROOT / "scripts" / "publish_draft_release.ps1",
-        REPOSITORY_ROOT / "scripts" / "publish_ci_muscriptor_model.ps1",
-        REPOSITORY_ROOT / "scripts" / "prepare_muscriptor_release_sources.ps1",
-        REPOSITORY_ROOT / "scripts" / "restore_ci_muscriptor_model_source.ps1",
-        REPOSITORY_ROOT / "scripts" / "remove_ci_muscriptor_model_sources.ps1",
         REPOSITORY_ROOT / "scripts" / "ci-release-context.ps1",
         REPOSITORY_ROOT / "scripts" / "verify_ci_release_draft.ps1",
         REPOSITORY_ROOT / "scripts" / "remove_failed_ci_release.ps1",
@@ -1100,7 +976,6 @@ if ($errors.Count -ne 0) {
         REPOSITORY_ROOT / "app" / "packaging" / "build-release-package.ps1",
         REPOSITORY_ROOT / "app" / "packaging" / "verify-release-package.ps1",
         REPOSITORY_ROOT / "app" / "packaging" / "zip-self-extractor.ps1",
-        REPOSITORY_ROOT / "app" / "packaging" / "verify-muscriptor-models.ps1",
     )
     for script_path in script_paths:
         environment = os.environ.copy()

@@ -10,7 +10,6 @@ import {
   MoveRight,
   MousePointer2,
   Pencil,
-  RefreshCw,
   Save,
   Settings as SettingsIcon,
   SlidersHorizontal,
@@ -54,14 +53,6 @@ import {
   type PlaybackSource,
 } from "../soundfont-playback";
 import { createSilentPlaybackUrl } from "../silent-playback-clock";
-import {
-  renderSpectralComparisonWav,
-  selectSpectralComparison,
-  spectralComparisonKey,
-  SPECTRAL_DIFFERENCE_MAXIMUM_DURATION_SEC,
-  type SpectralComparisonSelection,
-  type SpectralDifferenceResult,
-} from "../spectral-difference";
 import {
   comparisonStems,
   comparisonTracks,
@@ -158,14 +149,6 @@ interface ChordAnalysisState {
   status: "idle" | "running" | "completed" | "failed";
   progress: number;
   spans: EstimatedChordSpan[];
-  error: string | null;
-}
-
-interface SpectralDifferenceState {
-  status: "idle" | "running" | "completed" | "failed";
-  key: string | null;
-  label: string;
-  result: SpectralDifferenceResult | null;
   error: string | null;
 }
 
@@ -339,37 +322,6 @@ export function EditorScreen({
     spans: [],
     error: null,
   });
-  const [spectralDifference, setSpectralDifference] =
-    useState<SpectralDifferenceState>({
-      status: "idle",
-      key: null,
-      label: "",
-      result: null,
-      error: null,
-  });
-  const spectralComparison = useMemo<{
-    selection: SpectralComparisonSelection | null;
-    error: string | null;
-  }>(() => {
-    try {
-      return {
-        selection: selectSpectralComparison(project),
-        error: null,
-      };
-    } catch (reason) {
-      return {
-        selection: null,
-        error: reason instanceof Error ? reason.message : String(reason),
-      };
-    }
-  }, [project]);
-  const currentSpectralDifferenceKey = useMemo(
-    () =>
-      spectralComparison.selection === null
-        ? null
-        : spectralComparisonKey(project, spectralComparison.selection),
-    [project, spectralComparison.selection],
-  );
   const groupedTracks = useMemo(
     () => comparisonTracks(playbackProject.tracks, playbackProject.stems),
     [playbackProject.stems, playbackProject.tracks],
@@ -473,13 +425,6 @@ export function EditorScreen({
   const editingLocked = isProjectEditingLocked(job);
   const chordAnalysisCurrent =
     chordAnalysis.request === chordAnalysisRequest;
-  const spectralDifferenceCurrent =
-    currentSpectralDifferenceKey !== null &&
-    spectralDifference.key === currentSpectralDifferenceKey;
-  const visibleSpectralDifference =
-    spectralDifferenceCurrent && spectralDifference.status === "completed"
-      ? spectralDifference.result
-      : null;
   const appliedSeparatedSettings = useMemo<SeparatedTranscriptionSettings>(() => {
     const transcription = project.transcription;
     return {
@@ -578,16 +523,6 @@ export function EditorScreen({
     fullStartSec: playbackStartSec,
     fullEndSec: timelineDurationSec,
   };
-  const spectralDifferenceUnavailableReason =
-    spectralComparison.error ??
-    (spectralComparison.selection?.notes.length === 0
-      ? "比較する採譜ノートがありません"
-      : soundFontBytes === null
-        ? "採譜音源を読み込み中です"
-        : timelineDurationSec > SPECTRAL_DIFFERENCE_MAXIMUM_DURATION_SEC
-          ? `比較できる音源は${SPECTRAL_DIFFERENCE_MAXIMUM_DURATION_SEC / 60}分以下です`
-          : null);
-
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       if (
@@ -1540,73 +1475,6 @@ export function EditorScreen({
     } catch (reason) {
       setMetronomeEnabled(false);
       setPlaybackError(reason instanceof Error ? reason.message : String(reason));
-    }
-  }
-
-  async function calculateSpectralDifference() {
-    const selection = spectralComparison.selection;
-    const requestKey = currentSpectralDifferenceKey;
-    if (
-      selection === null ||
-      requestKey === null ||
-      soundFontBytes === null
-    ) {
-      return;
-    }
-    let synthesizedPath: string | null = null;
-    setSpectralDifference({
-      status: "running",
-      key: requestKey,
-      label: selection.label,
-      result: null,
-      error: null,
-    });
-    try {
-      const synthesizedAudio = await renderSpectralComparisonWav(
-        soundFontBytes,
-        selection.tracks,
-        selection.notes,
-        project.tempo.bpm,
-        timelineDurationSec,
-      );
-      synthesizedPath = await window.desktopApi.writeSpectralAnalysisAudio(
-        synthesizedAudio,
-      );
-      const result = await client.calculateSpectralDifference({
-        sourcePaths: selection.sourcePaths,
-        synthesizedPath,
-        durationSec: timelineDurationSec,
-        timelineOffsetSec,
-        bpm: project.tempo.bpm,
-        beatOffsetSec: project.tempo.beatOffsetSec,
-        numerator: project.tempo.timeSignature.numerator,
-        denominator: project.tempo.timeSignature.denominator,
-      });
-      setSpectralDifference({
-        status: "completed",
-        key: requestKey,
-        label: selection.label,
-        result,
-        error: null,
-      });
-    } catch (reason) {
-      setSpectralDifference({
-        status: "failed",
-        key: requestKey,
-        label: selection.label,
-        result: null,
-        error: reason instanceof Error ? reason.message : String(reason),
-      });
-    } finally {
-      if (synthesizedPath !== null) {
-        try {
-          await window.desktopApi.deleteSpectralAnalysisAudio(
-            synthesizedPath,
-          );
-        } catch {
-          // Analysis files older than 24 hours are deleted before a later analysis.
-        }
-      }
     }
   }
 
@@ -2668,37 +2536,6 @@ export function EditorScreen({
                     採譜オプション
                   </button>
                 )}
-              <div
-                className="roll-tool-group spectral-difference-controls"
-                role="group"
-                aria-label="不一致度の表示"
-              >
-                <span className="roll-tool-group__label">不一致度の表示</span>
-                <button
-                  className="roll-tool-group__action"
-                  aria-label="不一致度の表示を更新"
-                  disabled={
-                    spectralDifference.status === "running" ||
-                    spectralDifferenceUnavailableReason !== null
-                  }
-                  title={
-                    spectralDifferenceUnavailableReason ??
-                    "拍ごとに原音と採譜音源の周波数成分を比較します"
-                  }
-                  onClick={() => void calculateSpectralDifference()}
-                >
-                  <RefreshCw
-                    size={14}
-                    aria-hidden="true"
-                    className={
-                      spectralDifference.status === "running"
-                        ? "is-spinning"
-                        : undefined
-                    }
-                  />
-                  {spectralDifference.status === "running" ? "計算中" : "更新"}
-                </button>
-              </div>
               <div className="note-tool-selector" role="toolbar" aria-label="ノート編集ツール">
                 {(
                   [
@@ -2769,9 +2606,6 @@ export function EditorScreen({
               beatOffsetSec={project.tempo.beatOffsetSec}
               timeSignature={project.tempo.timeSignature}
               chordSpans={chordSpans}
-              spectralDifferences={
-                visibleSpectralDifference?.intervals ?? []
-              }
               mode={project.viewState.activeRoll}
               selectedNoteIds={selectedNoteIds}
               initialScrollTimeSec={project.viewState.scrollTimeSec}
@@ -2847,26 +2681,6 @@ export function EditorScreen({
             <span>選択 {selectedNoteIds.size}</span>
             <span>PPQ {project.tempo.ppq}</span>
             <span>音源 {project.sourceAudio.durationSec.toFixed(1)} 秒</span>
-            {spectralDifference.status === "running" && (
-              <span>原音との差を計算中</span>
-            )}
-            {visibleSpectralDifference !== null && (
-              <span
-                className="spectral-difference-legend"
-                title="緑は曲中最小値、黄は曲中最小値と最大値の中央、赤は曲中最大値を示します"
-              >
-                原音との差 ({spectralDifference.label})
-                <i aria-hidden="true" />
-                {visibleSpectralDifference.minimum.toFixed(3)}–
-                {visibleSpectralDifference.maximum.toFixed(3)}
-              </span>
-            )}
-            {spectralDifferenceCurrent &&
-              spectralDifference.status === "failed" && (
-                <span className="spectral-difference-error">
-                  不一致度の計算に失敗: {spectralDifference.error}
-                </span>
-              )}
             {exportedFile !== null && (
               <span>
                 {exportedFile.kind}: {exportedFile.path}
