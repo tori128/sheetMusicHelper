@@ -15,10 +15,17 @@ import {
   crashReporter,
   dialog,
   ipcMain,
+  Menu,
   shell,
   type OpenDialogOptions,
 } from "electron";
 import { AppLogger } from "./app-logger.js";
+import { applicationMenuTemplate } from "./application-menu.js";
+import {
+  DEFAULT_APP_LANGUAGE,
+  isAppLanguage,
+  type AppLanguage,
+} from "./display-language.js";
 import { RunStateTracker } from "./run-state.js";
 import { ShutdownController, type UnsavedChangesState } from "./shutdown-controller.js";
 import {
@@ -47,6 +54,7 @@ const runStateTracker = new RunStateTracker(
   app.getVersion(),
 );
 let mainWindow: BrowserWindow | null = null;
+let menuLanguage: AppLanguage | null = null;
 let runtimeFailureDialogOpen = false;
 
 async function showRuntimeFailure(
@@ -235,6 +243,90 @@ async function readLicenseNotices(): Promise<
   );
 }
 
+async function verifySmokeMenu(window: BrowserWindow): Promise<void> {
+  const labels = {
+    en: ["&File", "&Edit", "&View", "&Window"],
+    zh: ["文件(&F)", "编辑(&E)", "查看(&V)", "窗口(&W)"],
+    ja: ["ファイル(&F)", "編集(&E)", "表示(&V)", "ウィンドウ(&W)"],
+  };
+  for (const [language, expected] of Object.entries(labels)) {
+    const selected = await window.webContents.executeJavaScript(`
+      (() => {
+        const selector = document.querySelector(".language-select select");
+        if (!selector) return false;
+        selector.value = ${JSON.stringify(language)};
+        selector.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      })()
+    `);
+    if (!selected) {
+      throw new Error("表示言語の選択欄が見つかりません");
+    }
+    const deadline = Date.now() + 5_000;
+    while (
+      Menu.getApplicationMenu()?.items.map(({ label }) => label).join("|") !==
+      expected.join("|")
+    ) {
+      if (Date.now() >= deadline) {
+        throw new Error(`アプリケーションメニューの表示言語が一致しません: ${language}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  if (
+    app.isPackaged &&
+    Menu.getApplicationMenu()?.items.some((item) =>
+      item.submenu?.items.some(({ role }) => role?.toLowerCase() === "toggledevtools"),
+    )
+  ) {
+    throw new Error("配布版のメニューに開発者ツールがあります");
+  }
+  console.log("application-menu-smoke: en, zh, ja");
+}
+
+async function verifySmokeTranscription(window: BrowserWindow): Promise<void> {
+  const notes = await window.webContents.executeJavaScript(`
+    (async () => {
+      const picker = document.querySelector(".audio-dropzone");
+      const backend = document.querySelector('select:has(option[value="Auto"])');
+      if (!picker || backend?.value !== "Auto") {
+        throw new Error("Auto設定の新規プロジェクト画面を確認できません");
+      }
+      picker.click();
+      const audioDeadline = Date.now() + 30_000;
+      while (true) {
+        const error = document.querySelector(".new-project-screen .error-message")?.textContent;
+        if (error) throw new Error(error);
+        const start = document.querySelector(".new-project-screen .primary-button:not([disabled])");
+        if (start?.textContent.includes("採譜を開始")) {
+          start.click();
+          break;
+        }
+        if (Date.now() >= audioDeadline) {
+          throw new Error("試験用音源の読み込みがタイムアウトしました");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+
+      const jobDeadline = Date.now() + 120_000;
+      while (Date.now() < jobDeadline) {
+        const error = document.querySelector(".roll-error")?.textContent;
+        if (error) throw new Error(error);
+        const status = document.querySelector(".job-status > span")?.textContent;
+        if (status === "採譜完了") {
+          const notes = document.querySelector(".statusbar > span")?.textContent;
+          const count = Number(notes?.match(/[0-9]+/)?.[0] ?? 0);
+          if (count === 0) throw new Error("試験用音源からノートが検出されませんでした");
+          return count;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error("Auto設定での採譜がタイムアウトしました");
+    })()
+  `) as number;
+  console.log(`transcription-smoke: Auto, ${notes} notes`);
+}
+
 async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
   const deadline = Date.now() + 45_000;
   let lastState = "";
@@ -278,6 +370,10 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
       console.log("electron-smoke-stage: renderer-ready");
       if (!result.backendReady) {
         throw new Error("推論バックエンド選択肢が仕様と一致しません");
+      }
+      await verifySmokeMenu(window);
+      if (app.isPackaged) {
+        window.webContents.openDevTools({ mode: "detach", activate: false });
       }
       if (process.env.EARCOPY_SMOKE_REQUIRE_MODELS === "1") {
         const connection = await serviceManager.start();
@@ -564,7 +660,13 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
         );
       }
       if (process.env.EARCOPY_SMOKE_HANG_RENDERER === "1") {
-        console.log("electron-smoke-stage: renderer-shutdown");
+      if (process.env.EARCOPY_SMOKE_TRANSCRIPTION_AUDIO_PATH) {
+        await verifySmokeTranscription(window);
+      }
+      if (app.isPackaged && window.webContents.isDevToolsOpened()) {
+        throw new Error("配布版で開発者ツールが開きました");
+      }
+      console.log("electron-smoke-stage: renderer-shutdown");
         await window.webContents.executeJavaScript(`
           setTimeout(() => {
             const deadline = performance.now() + 30_000;
@@ -587,7 +689,22 @@ async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
   );
 }
 
-function registerIpc(): void {
+function setApplicationMenuLanguage(language: AppLanguage): void {
+  if (menuLanguage === language) {
+    return;
+  }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(applicationMenuTemplate(language, !app.isPackaged)),
+  );
+  menuLanguage = language;
+}
+
+function registerIpc(smokeTranscriptionAudioPath?: string): void {
+  ipcMain.on("app:display-language", (event, language: unknown) => {
+    if (event.sender === mainWindow?.webContents && isAppLanguage(language)) {
+      setApplicationMenuLanguage(language);
+    }
+  });
   ipcMain.on("app:unsaved-changes", (event, state: UnsavedChangesState) => {
     if (
       event.sender !== mainWindow?.webContents ||
@@ -648,6 +765,9 @@ function registerIpc(): void {
     return pathToFileURL(audioPath).href;
   });
   ipcMain.handle("dialog:select-audio", async () => {
+    if (smokeTranscriptionAudioPath) {
+      return smokeTranscriptionAudioPath;
+    }
     const options: OpenDialogOptions = {
       properties: ["openFile"],
       filters: [
@@ -754,6 +874,7 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      devTools: !app.isPackaged,
     },
   });
   mainWindow = window;
@@ -849,6 +970,7 @@ async function runShutdownSmokeTest(): Promise<void> {
       contextIsolation: false,
       nodeIntegration: true,
       sandbox: false,
+      devTools: false,
     },
   });
   await window.loadURL("data:text/html,<title>shutdown smoke</title>");
@@ -878,7 +1000,12 @@ app.whenReady()
       await runShutdownSmokeTest();
       return;
     }
-    registerIpc();
+    setApplicationMenuLanguage(DEFAULT_APP_LANGUAGE);
+    registerIpc(
+      process.env.EARCOPY_SMOKE_TEST === "1"
+        ? process.env.EARCOPY_SMOKE_TRANSCRIPTION_AUDIO_PATH
+        : undefined,
+    );
     await createWindow();
     if (previousRun !== null && process.env.EARCOPY_SMOKE_TEST !== "1") {
       appLogger.log(

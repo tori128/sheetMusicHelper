@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageSelect } from "./components/LanguageSelect";
 import {
   DISPLAY_LANGUAGE_STORAGE_KEY,
@@ -18,6 +18,7 @@ describe("display language", () => {
     cleanup();
     window.localStorage.clear();
     document.documentElement.lang = "";
+    vi.unstubAllGlobals();
   });
 
   it("uses Japanese until the user selects another language", () => {
@@ -71,6 +72,20 @@ describe("display language", () => {
 
     expect(screen.getByText("选择音频文件")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("zh-CN");
+  });
+
+  it("synchronizes the desktop menu on startup and when the language changes", () => {
+    const setDisplayLanguage = vi.fn();
+    vi.stubGlobal("desktopApi", { setDisplayLanguage });
+    window.localStorage.setItem(DISPLAY_LANGUAGE_STORAGE_KEY, "en");
+
+    renderWithLanguage(<LanguageSelect />);
+    expect(setDisplayLanguage).toHaveBeenLastCalledWith("en");
+
+    fireEvent.change(screen.getByLabelText("Language"), {
+      target: { value: "zh" },
+    });
+    expect(setDisplayLanguage).toHaveBeenLastCalledWith("zh");
   });
 
   it("leaves user-provided text marked as non-localized unchanged", () => {

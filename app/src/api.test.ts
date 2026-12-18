@@ -210,7 +210,7 @@ describe("LocalApiClient", () => {
     );
   });
 
-  it("uses float32 only for an explicitly selected CPU backend", async () => {
+  it.each(["Auto", "CPU", "CUDA"] as const)("uses Dettato's float32 precision with %s", async (backend) => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ jobId: "job-1" }), {
         status: 202,
@@ -228,25 +228,27 @@ describe("LocalApiClient", () => {
     } as ProjectDocument;
     const model = {
       modelPath: "D:\\model.safetensors",
-      variant: "small",
+      variant: "dettato",
+      dtype: "float32",
     } as ModelProfile;
 
     await expect(
-      client.startTranscription(project, model, "direct", "CPU"),
+      client.startTranscription(project, model, "direct", backend, undefined, "automatic"),
     ).resolves.toBe("job-1");
 
     const request = fetchMock.mock.calls[0][1] as RequestInit;
     expect(JSON.parse(String(request.body))).toEqual(
       expect.objectContaining({
-        backend: "CPU",
+        backend,
         dtype: "float32",
-        modelVariant: "small",
+        modelVariant: "dettato",
+        instrumentSelectionMode: "automatic",
         transcriptionProfile: "high_accuracy",
       }),
     );
   });
 
-  it("uses float16 for automatic CUDA-capable transcription", async () => {
+  it("preserves Dettato's precision for the separated timing-reference pass", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ jobId: "job-1" }), {
         status: 202,
@@ -264,7 +266,8 @@ describe("LocalApiClient", () => {
     } as ProjectDocument;
     const model = {
       modelPath: "D:\\model.safetensors",
-      variant: "medium",
+      variant: "dettato",
+      dtype: "float32",
     } as ModelProfile;
 
     await client.startTranscription(
@@ -278,7 +281,7 @@ describe("LocalApiClient", () => {
         velocityFromStemAmplitude: true,
       },
       "automatic",
-      "fast",
+      "high_accuracy",
       ["bass"],
       "timing_reference_only",
     );
@@ -288,16 +291,16 @@ describe("LocalApiClient", () => {
     expect(body).toEqual(
       expect.objectContaining({
         backend: "Auto",
-        modelVariant: "medium",
+        modelVariant: "dettato",
         mode: "separated",
-        transcriptionProfile: "fast",
+        transcriptionProfile: "high_accuracy",
         instrumentSelectionMode: "automatic",
         drumOnsetGuide: false,
         timingGuideNoteFilter: true,
         velocityFromStemAmplitude: true,
         transcriptionInputNames: ["bass"],
         transcriptionInputPass: "timing_reference_only",
-        dtype: "float16",
+        dtype: "float32",
       }),
     );
     expect(body).not.toHaveProperty("beamSize");

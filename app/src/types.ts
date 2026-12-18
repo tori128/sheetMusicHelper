@@ -1,3 +1,5 @@
+import type { AppLanguage } from "../electron/display-language";
+
 export type TrackKind = "pitched" | "drums";
 export type StemType =
   | "drums"
@@ -49,6 +51,7 @@ export interface ServiceConnection {
 }
 
 export interface DesktopApi {
+  setDisplayLanguage(language: AppLanguage): void;
   setUnsavedChanges(state: {
     hasUnsavedChanges: boolean;
     message: string;

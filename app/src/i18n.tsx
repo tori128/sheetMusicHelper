@@ -10,12 +10,15 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-
-export type AppLanguage = "ja" | "en" | "zh";
+import {
+  DEFAULT_APP_LANGUAGE,
+  isAppLanguage,
+  type AppLanguage,
+} from "../electron/display-language";
 
 export const DISPLAY_LANGUAGE_STORAGE_KEY = "earcopy-display-language";
 const LANGUAGE_CHANGE_EVENT = "earcopy-display-language-change";
-const LanguageContext = createContext<AppLanguage>("ja");
+const LanguageContext = createContext<AppLanguage>(DEFAULT_APP_LANGUAGE);
 
 export const APP_LANGUAGE_OPTIONS: ReadonlyArray<{
   value: AppLanguage;
@@ -1128,19 +1131,15 @@ const ZH: Record<string, string> = {
 
 const ATTRIBUTES_TO_TRANSLATE = ["aria-label", "title", "placeholder", "alt"];
 
-function isAppLanguage(value: string | null): value is AppLanguage {
-  return value === "ja" || value === "en" || value === "zh";
-}
-
 export function readAppLanguage(): AppLanguage {
   if (typeof window === "undefined") {
-    return "ja";
+    return DEFAULT_APP_LANGUAGE;
   }
   try {
     const stored = window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY);
-    return isAppLanguage(stored) ? stored : "ja";
+    return isAppLanguage(stored) ? stored : DEFAULT_APP_LANGUAGE;
   } catch {
-    return "ja";
+    return DEFAULT_APP_LANGUAGE;
   }
 }
 
@@ -1190,9 +1189,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const language = useSyncExternalStore(
     subscribeLanguage,
     readAppLanguage,
-    () => "ja" as AppLanguage,
+    () => DEFAULT_APP_LANGUAGE,
   );
-  useEffect(() => applyDocumentLanguage(language), [language]);
+  useEffect(() => {
+    applyDocumentLanguage(language);
+    window.desktopApi?.setDisplayLanguage(language);
+  }, [language]);
   return (
     <LanguageContext.Provider value={language}>
       {children}

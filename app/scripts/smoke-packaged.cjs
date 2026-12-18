@@ -149,6 +149,7 @@ const tempoAudioPath = join(
   tmpdir(),
   `earcopy-tempo-smoke-${process.pid}-${Date.now()}.wav`,
 );
+const transcriptionAudioPath = `${resultPath}.transcription.wav`;
 const sampleRate = Number.parseInt(
   process.env.EARCOPY_SMOKE_SAMPLE_RATE ?? "8000",
   10,
@@ -157,23 +158,27 @@ if (!Number.isInteger(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000)
   console.error(`試験用サンプルレートが不正です: ${sampleRate}`);
   process.exit(1);
 }
+function pcmWaveHeader(sampleRate, sampleCount) {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + sampleCount * 2, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(sampleCount * 2, 40);
+  return header;
+}
+
 const durationSec = 1_801;
 const sampleCount = sampleRate * durationSec;
-const wave = Buffer.alloc(44);
-wave.write("RIFF", 0);
-wave.writeUInt32LE(36 + sampleCount * 2, 4);
-wave.write("WAVEfmt ", 8);
-wave.writeUInt32LE(16, 16);
-wave.writeUInt16LE(1, 20);
-wave.writeUInt16LE(1, 22);
-wave.writeUInt32LE(sampleRate, 24);
-wave.writeUInt32LE(sampleRate * 2, 28);
-wave.writeUInt16LE(2, 32);
-wave.writeUInt16LE(16, 34);
-wave.write("data", 36);
-wave.writeUInt32LE(sampleCount * 2, 40);
 const audioFile = openSync(audioPath, "w");
-writeSync(audioFile, wave);
+writeSync(audioFile, pcmWaveHeader(sampleRate, sampleCount));
 ftruncateSync(audioFile, 44 + sampleCount * 2);
 closeSync(audioFile);
 
@@ -181,18 +186,7 @@ const tempoSampleRate = 44_100;
 const tempoDurationSec = 6;
 const tempoSampleCount = tempoSampleRate * tempoDurationSec;
 const tempoWave = Buffer.alloc(44 + tempoSampleCount * 2);
-tempoWave.write("RIFF", 0);
-tempoWave.writeUInt32LE(36 + tempoSampleCount * 2, 4);
-tempoWave.write("WAVEfmt ", 8);
-tempoWave.writeUInt32LE(16, 16);
-tempoWave.writeUInt16LE(1, 20);
-tempoWave.writeUInt16LE(1, 22);
-tempoWave.writeUInt32LE(tempoSampleRate, 24);
-tempoWave.writeUInt32LE(tempoSampleRate * 2, 28);
-tempoWave.writeUInt16LE(2, 32);
-tempoWave.writeUInt16LE(16, 34);
-tempoWave.write("data", 36);
-tempoWave.writeUInt32LE(tempoSampleCount * 2, 40);
+pcmWaveHeader(tempoSampleRate, tempoSampleCount).copy(tempoWave);
 const tempoOffsetSamples = Math.floor(tempoSampleRate * 0.2);
 const tempoPeriodSamples = Math.floor(tempoSampleRate * 0.5);
 for (let index = tempoOffsetSamples; index < tempoSampleCount; index += 1) {
@@ -214,6 +208,28 @@ for (let index = tempoOffsetSamples; index < tempoSampleCount; index += 1) {
 }
 writeFileSync(tempoAudioPath, tempoWave);
 
+const transcriptionSampleRate = 48_000;
+const samplesPerNote = transcriptionSampleRate / 2;
+const frequencies = [
+  261.63, 329.63, 392, 523.25, 392, 329.63,
+  293.66, 349.23, 440, 523.25, 440, 349.23,
+];
+const transcriptionSampleCount = samplesPerNote * frequencies.length;
+const transcriptionWave = Buffer.alloc(44 + transcriptionSampleCount * 2);
+pcmWaveHeader(transcriptionSampleRate, transcriptionSampleCount).copy(transcriptionWave);
+for (const [index, frequency] of frequencies.entries()) {
+  for (let offset = 0; offset < samplesPerNote; offset += 1) {
+    const time = offset / transcriptionSampleRate;
+    const envelope = Math.max(0, Math.min(1, time / 0.02, (0.42 - time) / 0.06));
+    const phase = 2 * Math.PI * frequency * time;
+    const sample = Math.round(12_000 * envelope * (
+      Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.15 * Math.sin(3 * phase)
+    ));
+    transcriptionWave.writeInt16LE(sample, 44 + 2 * (index * samplesPerNote + offset));
+  }
+}
+writeFileSync(transcriptionAudioPath, transcriptionWave);
+
 const child = spawn(executable, executableArgs, {
   env: {
     ...process.env,
@@ -221,8 +237,10 @@ const child = spawn(executable, executableArgs, {
     EARCOPY_SMOKE_REQUIRE_MODELS: "1",
     EARCOPY_SMOKE_RESULT_PATH: resultPath,
     EARCOPY_SMOKE_USER_DATA_PATH: userDataPath,
+    EARCOPY_LAUNCHER_ROOT: userDataPath,
     EARCOPY_SMOKE_AUDIO_PATH: audioPath,
     EARCOPY_SMOKE_TEMPO_AUDIO_PATH: tempoAudioPath,
+    EARCOPY_SMOKE_TRANSCRIPTION_AUDIO_PATH: transcriptionAudioPath,
     ...(process.env.EARCOPY_SMOKE_MUSICXML_PATH
       ? { EARCOPY_SMOKE_MUSICXML_PATH: process.env.EARCOPY_SMOKE_MUSICXML_PATH }
       : {}),
@@ -269,7 +287,7 @@ function cleanup() {
   } catch {
     // Electronの終了直後にキャッシュファイルが解放されていない場合がある。
   }
-  for (const path of [resultPath, audioPath, tempoAudioPath]) {
+  for (const path of [resultPath, audioPath, tempoAudioPath, transcriptionAudioPath]) {
     try {
       unlinkSync(path);
     } catch {
@@ -339,6 +357,13 @@ child.on("exit", (code) => {
     process.exit(1);
   }
   console.log(`packaged-${musicXmlPreview[0]}`);
+  if (
+    !output.includes("application-menu-smoke: en, zh, ja") ||
+    !/transcription-smoke: Auto, [1-9]\d* notes/.test(output)
+  ) {
+    console.error("メニューの言語切り替えまたはAuto採譜の試験結果を取得できません");
+    process.exit(1);
+  }
   console.log(`packaged-wave-smoke: ${sampleRate} Hz`);
   const performance = output.match(/performance-smoke: (\{[^\r\n]+\})/);
   if (performance) {

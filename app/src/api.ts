@@ -291,7 +291,7 @@ export class LocalApiClient {
           ...(transcriptionInputPass === "all"
             ? {}
             : { transcriptionInputPass }),
-          dtype: backend === "CPU" ? "float32" : "float16",
+          dtype: model.dtype,
           tracks: project.tracks,
         }),
       },

@@ -1,4 +1,5 @@
-import { APP_LANGUAGE_OPTIONS, useAppLanguage, type AppLanguage } from "../i18n";
+import type { AppLanguage } from "../../electron/display-language";
+import { APP_LANGUAGE_OPTIONS, useAppLanguage } from "../i18n";
 
 interface LanguageSelectProps {
   className?: string;

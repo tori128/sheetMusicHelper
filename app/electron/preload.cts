@@ -1,8 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { AppLanguage } from "./display-language.js";
 import type { ServiceConnection } from "./service-manager.js";
 import type { UnsavedChangesState } from "./shutdown-controller.js";
 
 contextBridge.exposeInMainWorld("desktopApi", {
+  setDisplayLanguage: (language: AppLanguage): void =>
+    ipcRenderer.send("app:display-language", language),
   setUnsavedChanges: (state: UnsavedChangesState): void =>
     ipcRenderer.send("app:unsaved-changes", state),
   quitApplication: (): Promise<void> => ipcRenderer.invoke("app:quit"),

@@ -118,7 +118,10 @@ describe("NewProjectScreen stem separation", () => {
     const audioPath = "D:\\music\\song.wav";
     Object.defineProperty(window, "desktopApi", {
       configurable: true,
-      value: { selectAudioFile: vi.fn().mockResolvedValue(audioPath) },
+      value: {
+        setDisplayLanguage: vi.fn(),
+        selectAudioFile: vi.fn().mockResolvedValue(audioPath),
+      },
     });
     const client = {
       inspectAudio: vi.fn().mockResolvedValue({
@@ -294,6 +297,7 @@ describe("NewProjectScreen stem separation", () => {
     Object.defineProperty(window, "desktopApi", {
       configurable: true,
       value: {
+        setDisplayLanguage: vi.fn(),
         selectProjectFile: vi.fn().mockResolvedValue("D:\\projects\\song.ecaproj"),
       } as unknown as DesktopApi,
     });
