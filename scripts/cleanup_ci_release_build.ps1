@@ -70,10 +70,6 @@ function Remove-FileInsideRepository {
     Remove-Item -LiteralPath $target -Force
 }
 
-$manifestPath = Resolve-PathInsideRepository -RelativePath "src\earcopy_service\dettato-models.json"
-$modelManifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
-$modelFiles = @($modelManifest.files | ForEach-Object { "models\dettato\$($_.path.Replace('/', '\'))" })
-
 $directories = if ($Phase -eq "BeforeBuild") {
     @(
         ".venv",
@@ -109,9 +105,15 @@ $directories = if ($Phase -eq "BeforeBuild") {
 foreach ($relativePath in $directories) {
     Remove-DirectoryInsideRepository -RelativePath $relativePath
 }
-foreach ($relativePath in $modelFiles) {
-    Remove-FileInsideRepository -RelativePath $relativePath
-    Remove-FileInsideRepository -RelativePath "$relativePath.partial"
+
+if ($Phase -ne "BeforeDesktopPackaging") {
+    $manifestPath = Resolve-PathInsideRepository -RelativePath "src\earcopy_service\dettato-models.json"
+    $modelManifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
+    foreach ($file in $modelManifest.files) {
+        $relativePath = "models\dettato\$($file.path.Replace('/', '\'))"
+        Remove-FileInsideRepository -RelativePath $relativePath
+        Remove-FileInsideRepository -RelativePath "$relativePath.partial"
+    }
 }
 
 $workspaceDrive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($resolvedRepository))
