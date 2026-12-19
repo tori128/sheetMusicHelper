@@ -27,6 +27,7 @@ function runExitHandler(script: string, applicationExitMs: number): number | nul
       'musicxml-preview-smoke: {"svgCount":1}',
       "application-menu-smoke: en, zh, ja",
       "transcription-smoke: Auto, 1 notes",
+      "retained-audio-smoke: 1 notes",
       "renderer-hang-smoke-armed",
       "electron-smoke-ready",
     ].join("\n"),

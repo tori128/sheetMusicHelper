@@ -82,6 +82,7 @@ export function NewProjectScreen({
     initialSourceSelection?.beatOffsetSec ?? 0,
   );
   const [numerator, setNumerator] = useState(4);
+  const numeratorAtFocus = useRef(numerator);
   const [denominator, setDenominator] = useState<2 | 4 | 8 | 16>(4);
   const [mode, setMode] = useState<"direct" | "separated">("direct");
   const [separatedSettings, setSeparatedSettings] = useState(() =>
@@ -165,6 +166,7 @@ export function NewProjectScreen({
   ) {
     if (
       audio === null ||
+      busy ||
       !Number.isInteger(nextNumerator) ||
       nextNumerator < 1 ||
       nextNumerator > 12
@@ -385,7 +387,14 @@ export function NewProjectScreen({
                 max="12"
                 value={numerator}
                 onChange={(event) => setNumerator(Number(event.target.value))}
-                onBlur={() => void fitMeasurePosition(numerator, denominator)}
+                onFocus={() => {
+                  numeratorAtFocus.current = numerator;
+                }}
+                onBlur={() => {
+                  if (numerator !== numeratorAtFocus.current) {
+                    void fitMeasurePosition(numerator, denominator);
+                  }
+                }}
                 disabled={busy}
               />
               <span>/</span>
@@ -466,6 +475,7 @@ export function NewProjectScreen({
 
         <button
           className="primary-button"
+          autoFocus={initialSourceSelection !== null && selectedModel !== null}
           disabled={
             audio === null ||
             selectedModel === null ||

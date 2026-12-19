@@ -205,6 +205,63 @@ describe("NewProjectScreen stem separation", () => {
     expect(screen.getByLabelText("BPM")).toHaveValue(137.5);
   });
 
+  it("starts transcription with the retained audio after returning from a saved project", () => {
+    const audio = {
+      absolutePath: "D:\\music\\song.wav",
+      sha256: "c".repeat(64),
+      durationSec: 75.5,
+      sampleRate: 48000,
+      channels: 2,
+      codecName: "pcm_s16le",
+    };
+    projectStore.createProject({
+      name: "曲",
+      audio,
+      bpm: 137,
+      beatOffsetSec: 0.24,
+      numerator: 4,
+      denominator: 4,
+      instruments,
+      instrumentSelectionMode: "automatic",
+      model: dettatoModel,
+    });
+    const savedProject = projectStore.getSnapshot().project!;
+    projectStore.markSaved(savedProject);
+    projectStore.closeProject();
+    const estimateTempo = vi.fn();
+    const selectAudioFile = vi.fn().mockResolvedValue(null);
+    Object.defineProperty(window, "desktopApi", {
+      configurable: true,
+      value: { selectAudioFile },
+    });
+
+    render(
+      <NewProjectScreen
+        client={{ estimateTempo } as unknown as LocalApiClient}
+        instruments={instruments}
+        models={[dettatoModel]}
+        backends={backends}
+        stemSeparation={availableStemSeparation}
+        initialSourceSelection={projectStore.getSnapshot().recentSourceSelection}
+      />,
+    );
+
+    const start = screen.getByRole("button", { name: "採譜を開始" });
+    expect(start).toHaveFocus();
+    const numerator = screen.getByLabelText("拍子の分子");
+    fireEvent.focus(numerator);
+    fireEvent.blur(numerator, { relatedTarget: start });
+    expect(estimateTempo).not.toHaveBeenCalled();
+    expect(start).toBeEnabled();
+    fireEvent.click(start);
+
+    const nextProject = projectStore.getSnapshot().project;
+    expect(nextProject?.projectId).not.toBe(savedProject.projectId);
+    expect(nextProject?.sourceAudio.absolutePath).toBe(audio.absolutePath);
+    expect(nextProject?.tempo).toMatchObject({ bpm: 137, beatOffsetSec: 0.24 });
+    expect(selectAudioFile).not.toHaveBeenCalled();
+  });
+
   it("updates the measure position after a time-signature change", async () => {
     const estimateTempo = vi.fn().mockResolvedValue({
       bpm: 137.5,
@@ -249,6 +306,7 @@ describe("NewProjectScreen stem separation", () => {
       ),
     );
     const numeratorInput = screen.getByLabelText("拍子の分子");
+    fireEvent.focus(numeratorInput);
     fireEvent.change(numeratorInput, { target: { value: "3" } });
     fireEvent.blur(numeratorInput);
     await waitFor(() =>

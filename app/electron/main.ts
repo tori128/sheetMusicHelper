@@ -17,6 +17,7 @@ import {
   ipcMain,
   Menu,
   shell,
+  type IpcMainInvokeEvent,
   type OpenDialogOptions,
 } from "electron";
 import { AppLogger } from "./app-logger.js";
@@ -285,46 +286,68 @@ async function verifySmokeMenu(window: BrowserWindow): Promise<void> {
 }
 
 async function verifySmokeTranscription(window: BrowserWindow): Promise<void> {
-  const notes = await window.webContents.executeJavaScript(`
+  const { notes, restartedNotes } = await window.webContents.executeJavaScript(`
     (async () => {
+      async function waitFor(check, timeoutMs, message) {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const error = document.querySelector(".new-project-screen .error-message, .roll-error")?.textContent;
+          if (error) throw new Error(error);
+          const result = check();
+          if (result) return result;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        throw new Error(message);
+      }
+
+      function startButton() {
+        return document.querySelector(".new-project-screen .primary-button:not([disabled])");
+      }
+
+      function completedNoteCount() {
+        if (document.querySelector(".job-status > span")?.textContent !== "採譜完了") return 0;
+        const notes = document.querySelector(".statusbar > span")?.textContent;
+        return Number(notes?.match(/[0-9]+/)?.[0] ?? 0);
+      }
+
       const picker = document.querySelector(".audio-dropzone");
       const backend = document.querySelector('select:has(option[value="Auto"])');
       if (!picker || backend?.value !== "Auto") {
         throw new Error("Auto設定の新規プロジェクト画面を確認できません");
       }
       picker.click();
-      const audioDeadline = Date.now() + 30_000;
-      while (true) {
-        const error = document.querySelector(".new-project-screen .error-message")?.textContent;
-        if (error) throw new Error(error);
-        const start = document.querySelector(".new-project-screen .primary-button:not([disabled])");
-        if (start?.textContent.includes("採譜を開始")) {
-          start.click();
-          break;
-        }
-        if (Date.now() >= audioDeadline) {
-          throw new Error("試験用音源の読み込みがタイムアウトしました");
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
+      const start = await waitFor(startButton, 30_000, "試験用音源の読み込みが完了しませんでした");
+      const audioName = document.querySelector(".audio-dropzone strong")?.textContent;
+      start.click();
+      const notes = await waitFor(completedNoteCount, 90_000, "Auto設定での採譜が完了しませんでした");
 
-      const jobDeadline = Date.now() + 120_000;
-      while (Date.now() < jobDeadline) {
-        const error = document.querySelector(".roll-error")?.textContent;
-        if (error) throw new Error(error);
-        const status = document.querySelector(".job-status > span")?.textContent;
-        if (status === "採譜完了") {
-          const notes = document.querySelector(".statusbar > span")?.textContent;
-          const count = Number(notes?.match(/[0-9]+/)?.[0] ?? 0);
-          if (count === 0) throw new Error("試験用音源からノートが検出されませんでした");
-          return count;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+      const save = document.querySelector(".topbar-actions > button:first-child");
+      if (!save) throw new Error("プロジェクトの保存ボタンが見つかりません");
+      save.click();
+      await waitFor(
+        () => document.querySelector(".project-title > span")?.textContent.startsWith("保存済み:"),
+        10_000,
+        "試験用プロジェクトの保存が完了しませんでした",
+      );
+      const close = document.querySelector(".topbar .brand-button");
+      if (!close) throw new Error("プロジェクトを閉じるボタンが見つかりません");
+      close.click();
+      const restart = await waitFor(startButton, 15_000, "保存後の採譜開始ボタンが有効になりませんでした");
+      if (document.querySelector(".audio-dropzone strong")?.textContent !== audioName) {
+        throw new Error("保存して閉じたプロジェクトの音源が保持されていません");
       }
-      throw new Error("Auto設定での採譜がタイムアウトしました");
+      if (document.activeElement !== restart) {
+        throw new Error("最初の画面へ戻ったときに採譜開始ボタンにフォーカスがありません");
+      }
+      restart.click();
+      const restartedNotes = await waitFor(
+        completedNoteCount, 45_000, "音源を再選択せずに採譜を完了できませんでした",
+      );
+      return { notes, restartedNotes };
     })()
-  `) as number;
+  `) as { notes: number; restartedNotes: number };
   console.log(`transcription-smoke: Auto, ${notes} notes`);
+  console.log(`retained-audio-smoke: ${restartedNotes} notes`);
 }
 
 async function verifySmokeWindow(window: BrowserWindow): Promise<void> {
@@ -699,7 +722,20 @@ function setApplicationMenuLanguage(language: AppLanguage): void {
   menuLanguage = language;
 }
 
+function dialogWindow(event: IpcMainInvokeEvent): BrowserWindow {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (window === null) {
+    throw new Error("ダイアログを開くウィンドウが見つかりません");
+  }
+  return window;
+}
+
 function registerIpc(smokeTranscriptionAudioPath?: string): void {
+  const smokeUserDataPath = process.env.EARCOPY_SMOKE_USER_DATA_PATH;
+  const smokeProjectPath =
+    smokeTranscriptionAudioPath && smokeUserDataPath
+      ? join(smokeUserDataPath, "retained-source.ecaproj")
+      : undefined;
   ipcMain.on("app:display-language", (event, language: unknown) => {
     if (event.sender === mainWindow?.webContents && isAppLanguage(language)) {
       setApplicationMenuLanguage(language);
@@ -764,7 +800,7 @@ function registerIpc(smokeTranscriptionAudioPath?: string): void {
     }
     return pathToFileURL(audioPath).href;
   });
-  ipcMain.handle("dialog:select-audio", async () => {
+  ipcMain.handle("dialog:select-audio", async (event) => {
     if (smokeTranscriptionAudioPath) {
       return smokeTranscriptionAudioPath;
     }
@@ -777,11 +813,11 @@ function registerIpc(smokeTranscriptionAudioPath?: string): void {
         },
       ],
     };
-    const result = await dialog.showOpenDialog(options);
+    const result = await dialog.showOpenDialog(dialogWindow(event), options);
     return result.canceled ? null : result.filePaths[0];
   });
-  ipcMain.handle("dialog:select-project", async () => {
-    const result = await dialog.showOpenDialog({
+  ipcMain.handle("dialog:select-project", async (event) => {
+    const result = await dialog.showOpenDialog(dialogWindow(event), {
       properties: ["openFile"],
       filters: [{ name: "EarCopy Assist Project", extensions: ["ecaproj"] }],
     });
@@ -789,13 +825,13 @@ function registerIpc(smokeTranscriptionAudioPath?: string): void {
   });
   ipcMain.handle(
     "dialog:select-export-path",
-    async (_event, kind: "midi" | "musicxml") => {
+    async (event, kind: "midi" | "musicxml") => {
       if (kind !== "midi" && kind !== "musicxml") {
         throw new Error(`未対応の書き出し形式です: ${kind}`);
       }
       const isMidi = kind === "midi";
       const extension = isMidi ? ".mid" : ".musicxml";
-      const result = await dialog.showSaveDialog({
+      const result = await dialog.showSaveDialog(dialogWindow(event), {
         defaultPath: `score${extension}`,
         filters: [
           isMidi
@@ -811,8 +847,8 @@ function registerIpc(smokeTranscriptionAudioPath?: string): void {
         : `${result.filePath}${extension}`;
     },
   );
-  ipcMain.handle("dialog:select-export-directory", async () => {
-    const result = await dialog.showOpenDialog({
+  ipcMain.handle("dialog:select-export-directory", async (event) => {
+    const result = await dialog.showOpenDialog(dialogWindow(event), {
       properties: ["openDirectory", "createDirectory"],
     });
     return result.canceled ? null : result.filePaths[0];
@@ -835,11 +871,13 @@ function registerIpc(smokeTranscriptionAudioPath?: string): void {
   );
   ipcMain.handle(
     "dialog:save-project",
-    async (_event, defaultName: string, json: string) => {
-      const result = await dialog.showSaveDialog({
-        defaultPath: defaultName,
-        filters: [{ name: "EarCopy Assist Project", extensions: ["ecaproj"] }],
-      });
+    async (event, defaultName: string, json: string) => {
+      const result = smokeProjectPath
+        ? { canceled: false, filePath: smokeProjectPath }
+        : await dialog.showSaveDialog(dialogWindow(event), {
+            defaultPath: defaultName,
+            filters: [{ name: "EarCopy Assist Project", extensions: ["ecaproj"] }],
+          });
       if (result.canceled || !result.filePath) {
         return null;
       }

@@ -359,9 +359,10 @@ child.on("exit", (code) => {
   console.log(`packaged-${musicXmlPreview[0]}`);
   if (
     !output.includes("application-menu-smoke: en, zh, ja") ||
-    !/transcription-smoke: Auto, [1-9]\d* notes/.test(output)
+    !/transcription-smoke: Auto, [1-9]\d* notes/.test(output) ||
+    !/retained-audio-smoke: [1-9]\d* notes/.test(output)
   ) {
-    console.error("メニューの言語切り替えまたはAuto採譜の試験結果を取得できません");
+    console.error("言語切り替え、Auto採譜、または保存後の再採譜の試験結果を取得できません");
     process.exit(1);
   }
   console.log(`packaged-wave-smoke: ${sampleRate} Hz`);

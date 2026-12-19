@@ -47,7 +47,8 @@ if ($notes -ne ([string]$release.body).Trim().TrimStart([char]0xFEFF)) {
 & python (Join-Path $PSScriptRoot "release_privacy.py") --directory $assetRoot --report (Join-Path $validationRoot "release-attachments-privacy.json")
 if ($LASTEXITCODE -ne 0) { throw "Release attachment privacy verification failed." }
 & (Join-Path $repositoryRoot "app\packaging\verify-release-package.ps1")
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repositoryRoot "app\packaging\test-zip-self-extractor.ps1") -ReleaseArchive (Join-Path $assetRoot "$portable.exe")
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repositoryRoot "app\packaging\test-zip-self-extractor.ps1") `
+    -ReleaseArchive (Join-Path $assetRoot "$portable.exe") -SmokePackagedApp
 if ($LASTEXITCODE -ne 0) { throw "Self-extractor acceptance tests failed." }
 
 $provenance = [ordered]@{
@@ -57,6 +58,7 @@ $provenance = [ordered]@{
     workflowRun = $context.RunUrl
     runAttempt = $context.RunAttempt
     draft = $true
+    extractedApplicationSmoke = $true
     assets = @($release.assets | ForEach-Object { [ordered]@{name=$_.name; sizeBytes=$_.size; digest=$_.digest; uploader=$_.uploader.login} })
 }
 $provenance | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $validationRoot "ci-provenance.json") -Encoding utf8
